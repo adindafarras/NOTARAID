@@ -1,0 +1,285 @@
+// Halaman Daftar Produk (list + edit + laporan kadaluarsa). Terhubung ke: services/productService.js, EditProdukModal.jsx, BarangKadaluarsaModal.jsx, ProductActionsMenu.jsx
+import { useEffect, useState } from 'react';
+import Card from '../../components/Card';
+import Toast from '../../components/Toast/Toast';
+import LoadingOverlay from '../../components/LoadingOverlay/LoadingOverlay';
+import ConfirmModal from '../../components/Modal/ConfirmModal';
+import aksiIcon from '../../assets/aksi.svg';
+import searchIcon from '../../assets/search.svg';
+import EditProdukModal from './EditProdukModal';
+import BarangKadaluarsaModal from './BarangKadaluarsaModal';
+import ProductActionsMenu from './ProductActionsMenu';
+import { getAllProducts, upsertProduct, deleteProduct, reportExpiredProduct } from '../../services/productService';
+import { onDataChanged } from '../../services/liveSync';
+import './DaftarProduk.css';
+
+function useIsMobile(breakpoint = 768) {
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= breakpoint);
+  useEffect(() => {
+    const handleResize = () => setIsMobile(window.innerWidth <= breakpoint);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, [breakpoint]);
+  return isMobile;
+}
+
+function formatRupiah(value) {
+  return `Rp. ${Math.round(Number(value || 0)).toLocaleString('id-ID')}`;
+}
+
+export default function DaftarProduk() {
+  const [products, setProducts] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [toast, setToast] = useState(null);
+  const [activeMenuId, setActiveMenuId] = useState(null);
+  const [menuAnchor, setMenuAnchor] = useState(null);
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [expiredProduct, setExpiredProduct] = useState(null);
+  const [productToDelete, setProductToDelete] = useState(null);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [isSavingExpired, setIsSavingExpired] = useState(false);
+  const [isDeletingProduct, setIsDeletingProduct] = useState(false);
+  const isMobile = useIsMobile(768);
+
+  const showToast = (type, message) => setToast({ type, message });
+
+  const loadProducts = async () => {
+    try {
+      setIsLoading(true);
+      const data = await getAllProducts();
+      setProducts(data);
+    } catch {
+      showToast('error', 'Gagal memuat daftar produk. Silakan coba lagi.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const fetchInitial = async () => {
+      try {
+        setIsLoading(true);
+        const data = await getAllProducts();
+        setProducts(data);
+      } catch {
+        showToast('error', 'Gagal memuat daftar produk. Silakan coba lagi.');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchInitial();
+
+    // Auto-refresh saat ada perubahan data dari device/tab lain pada akun yang sama (NF-03).
+    return onDataChanged(loadProducts);
+  }, []);
+
+  const filtered = products.filter((p) =>
+    p.itemName?.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const handleSaveEdit = async (productId, payload) => {
+    setIsSavingEdit(true);
+    try {
+      // productId dikirim eksplisit supaya update selalu kena dokumen yang sedang diedit (bukan re-derive via slugify).
+      await upsertProduct({ id: productId, ...payload });
+      await loadProducts();
+      setEditingProduct(null);
+      showToast('success', 'Produk berhasil diperbarui.');
+    } catch {
+      showToast('error', 'Gagal menyimpan perubahan produk. Silakan coba lagi.');
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  // Dipanggil dari EditProdukModal — tutup modal edit, buka konfirmasi hapus di tempatnya.
+  const handleRequestDeleteProduct = (product) => {
+    setEditingProduct(null);
+    setProductToDelete(product);
+  };
+
+  const handleConfirmDeleteProduct = async () => {
+    setIsDeletingProduct(true);
+    try {
+      await deleteProduct(productToDelete.id);
+      await loadProducts();
+      setProductToDelete(null);
+      showToast('success', 'Produk berhasil dihapus.');
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Gagal menghapus produk. Silakan coba lagi.');
+    } finally {
+      setIsDeletingProduct(false);
+    }
+  };
+
+  const handleConfirmExpired = async (productId, quantity, date) => {
+    setIsSavingExpired(true);
+    try {
+      const result = await reportExpiredProduct(productId, { quantity, date });
+      await loadProducts();
+      setExpiredProduct(null);
+      showToast('success', result.message || 'Kerugian berhasil dicatat.');
+    } catch (err) {
+      showToast('error', err.response?.data?.message || 'Gagal mencatat barang kadaluarsa.');
+    } finally {
+      setIsSavingExpired(false);
+    }
+  };
+
+  return (
+    <div className="dp-page">
+      <h1 style={{ fontSize: '32px', fontWeight: 700, margin: '0 0 16px' }}>Daftar Produk</h1>
+
+      <div className="dp-search-wrapper">
+        <img src={searchIcon} alt="" className="dp-search-icon" />
+        <input
+          type="text"
+          className="dp-search-input"
+          placeholder="Cari Produk"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+
+      {isLoading && <LoadingOverlay message="Memuat produk..." />}
+
+      <Card style={{ padding: isMobile ? '16px' : '24px' }}>
+        {!isLoading && !isMobile && (
+          <div className="dp-table-wrapper">
+            <table className="dp-table">
+              <thead>
+                <tr>
+                  <th>Nama Produk</th>
+                  <th>Harga Beli</th>
+                  <th>Harga Jual</th>
+                  <th>Stok</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="dp-empty">
+                      {products.length === 0 ? 'Belum ada produk. Verifikasi nota untuk menambah produk.' : 'Produk tidak ditemukan.'}
+                    </td>
+                  </tr>
+                )}
+                {filtered.map((p) => (
+                  <tr key={p.id} className="dp-row">
+                    <td>{p.itemName}</td>
+                    <td>{formatRupiah(p.hargaBeli)}</td>
+                    <td>{formatRupiah(p.hargaJual)}</td>
+                    <td>{p.stok}</td>
+                    <td className="dp-action-cell">
+                      <button
+                        type="button"
+                        className="dp-action-btn"
+                        onClick={(e) => {
+                          setActiveMenuId(p.id);
+                          setMenuAnchor(e.currentTarget);
+                        }}
+                        aria-label={`Aksi produk ${p.itemName}`}
+                      >
+                        <img src={aksiIcon} alt="" />
+                      </button>
+                      {activeMenuId === p.id && (
+                        <ProductActionsMenu
+                          product={p}
+                          anchorEl={menuAnchor}
+                          onClose={() => setActiveMenuId(null)}
+                          onEdit={setEditingProduct}
+                          onKadaluarsa={setExpiredProduct}
+                        />
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {!isLoading && isMobile && filtered.length === 0 && (
+          <div className="dp-empty">
+            {products.length === 0 ? 'Belum ada produk. Verifikasi nota untuk menambah produk.' : 'Produk tidak ditemukan.'}
+          </div>
+        )}
+
+        {!isLoading && isMobile && filtered.length > 0 && (
+          <div className="dp-card-list">
+            {filtered.map((p) => (
+              <div key={p.id} className="dp-product-card">
+                <div className="dp-product-card-header">
+                  <strong>{p.itemName}</strong>
+                  <button
+                    type="button"
+                    className="dp-action-btn"
+                    onClick={(e) => {
+                      setActiveMenuId(p.id);
+                      setMenuAnchor(e.currentTarget);
+                    }}
+                    aria-label={`Aksi produk ${p.itemName}`}
+                  >
+                    <img src={aksiIcon} alt="" />
+                  </button>
+                </div>
+                <div className="dp-product-card-row">
+                  <span>Harga Beli</span>
+                  <span>{formatRupiah(p.hargaBeli)}</span>
+                </div>
+                <div className="dp-product-card-row">
+                  <span>Harga Jual</span>
+                  <span>{formatRupiah(p.hargaJual)}</span>
+                </div>
+                <div className="dp-product-card-row">
+                  <span>Stok</span>
+                  <span>{p.stok}</span>
+                </div>
+                {activeMenuId === p.id && (
+                  <ProductActionsMenu
+                    product={p}
+                    anchorEl={menuAnchor}
+                    onClose={() => setActiveMenuId(null)}
+                    onEdit={setEditingProduct}
+                    onKadaluarsa={setExpiredProduct}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      {/* key={product?.id}: remount saat produk yang diedit berganti, reset state form tanpa useEffect. */}
+      <EditProdukModal
+        key={editingProduct?.id ?? 'edit-none'}
+        product={editingProduct}
+        onClose={() => setEditingProduct(null)}
+        onSave={handleSaveEdit}
+        isSaving={isSavingEdit}
+        onRequestDelete={handleRequestDeleteProduct}
+      />
+
+      <BarangKadaluarsaModal
+        key={expiredProduct?.id ?? 'expired-none'}
+        product={expiredProduct}
+        onClose={() => setExpiredProduct(null)}
+        onConfirm={handleConfirmExpired}
+        isSaving={isSavingExpired}
+      />
+
+      <ConfirmModal
+        isOpen={!!productToDelete}
+        title="Hapus Produk?"
+        message={`Yakin ingin menghapus produk "${productToDelete?.itemName}"? Produk yang sudah dihapus tidak dapat dikembalikan.`}
+        onCancel={() => setProductToDelete(null)}
+        onConfirm={handleConfirmDeleteProduct}
+        confirmLabel="Ya, Hapus"
+        isLoading={isDeletingProduct}
+      />
+
+      <Toast toast={toast} onClose={() => setToast(null)} />
+    </div>
+  );
+}

@@ -1,0 +1,207 @@
+.bk-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  padding: 32px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 1024px) {
+  .bk-page { padding: 24px; }
+}
+
+@media (max-width: 768px) {
+  .bk-page { padding: 20px 16px; }
+}
+
+/* ===== Header: judul + dropdown bulan (pola sama seperti Riwayat Audit) ===== */
+.bk-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .bk-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ===== Search bar (identik dengan Daftar Produk) ===== */
+.bk-search-wrapper {
+  position: relative;
+  width: 100%;
+}
+
+.bk-search-icon {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.bk-search-input {
+  width: 100%;
+  padding: 12px 16px 12px 44px;
+  border: 2px solid #F7D6DD;
+  border-radius: 12px;
+  font-size: 14px;
+  font-family: inherit;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 150ms ease-in-out;
+}
+
+.bk-search-input:focus {
+  border-color: #F3B4C5;
+}
+
+/* ===== Ringkasan total kerugian bulan terpilih ===== */
+.bk-total-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: #FFE0E6;
+  border-radius: 14px;
+  padding: 16px 20px;
+}
+
+/* ===== Tabel (desktop) — gaya sama persis dengan Daftar Produk ===== */
+.bk-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.bk-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.bk-table thead th {
+  text-align: left;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4D4D4D;
+  white-space: nowrap;
+  border-bottom: 2px solid #FFECEE;
+}
+
+.bk-table tbody td {
+  padding: 12px 14px;
+  border-top: 1px solid #FFECEE;
+  white-space: nowrap;
+}
+
+.bk-row {
+  transition: background 150ms ease-in-out;
+}
+
+.bk-row:hover {
+  background: #FCECEF;
+}
+
+/* "Jumlah Kadaluarsa" & "Aksi" ditengahkan (header + isi) — angka qty & tombol
+   ikon lebih enak dilihat rata tengah daripada nempel kiri seperti kolom teks.
+   Selector th/td DIULANG secara eksplisit (bukan cuma ".bk-col-center") supaya
+   specificity-nya menang melawan ".bk-table thead th { text-align:left }" di
+   atas — kalau cuma ".bk-col-center" specificity-nya kalah, header "Aksi"
+   akan tetap rata kiri padahal isi selnya sudah rata tengah (itu akar
+   masalah kenapa header & tombol kelihatan tidak sejajar sebelumnya). */
+.bk-table th.bk-col-center,
+.bk-table td.bk-col-center {
+  text-align: center;
+}
+
+.bk-delete-btn {
+  background: transparent;
+  border: none;
+  padding: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: transform 150ms ease-in-out, background 150ms ease-in-out;
+}
+
+.bk-delete-btn:hover {
+  background: #FFD9D9;
+}
+
+.bk-delete-btn:active {
+  transform: scale(0.88);
+}
+
+.bk-delete-btn img {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+.bk-empty {
+  text-align: center;
+  color: #999999;
+  padding: 48px 0;
+  font-size: 14px;
+}
+
+/* ===== Card list (mobile) ===== */
+.bk-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bk-expired-card {
+  border: 2px solid #F7D6DD;
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bk-expired-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+
+.bk-date-badge {
+  background: #FFE0E6;
+  color: #4D4D4D;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bk-expired-card-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #4D4D4D;
+}
+
+.bk-expired-card-row span:last-child {
+  color: #000000;
+  font-weight: 600;
+}

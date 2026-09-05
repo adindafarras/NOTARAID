@@ -1,0 +1,50 @@
+.dashboard-layout {
+  display: flex;
+  width: 100%;
+}
+
+.dashboard-content {
+  flex: 1;
+  min-width: 0;        /* KUNCI: tanpa ini, flex child gak akan shrink, malah overflow */
+  width: 100%;
+  overflow-x: hidden;   /* jaga-jaga biar gak ada horizontal scroll aneh */
+  transition: margin-left 250ms ease-in-out;
+  box-sizing: border-box;
+}
+
+.dashboard-content--pushed {
+  margin-left: 240px; /* sesuaikan lebar sidebar asli kamu */
+}
+
+/* Saat sidebar TERTUTUP: kasih ruang ekstra di kiri-atas biar gak ketiban tombol floating */
+.dashboard-content:not(.dashboard-content--pushed) {
+  padding-left: 76px;
+}
+
+@media (max-width: 1024px) {
+  .dashboard-content {
+    padding: 24px;
+  }
+  .dashboard-content:not(.dashboard-content--pushed) {
+    padding-left: 76px;
+  }
+}
+
+@media (max-width: 768px) {
+  .dashboard-content {
+    padding: 20px 16px;
+  }
+  .dashboard-content--pushed {
+    margin-left: 0;
+  }
+  /* Di mobile, membuang 76px lebar horizontal untuk tombol toggle terlalu mahal
+     (layar cuma ~360px, jadi konten tersisa ~268px dan kartu jadi kepotong).
+     Tombol floating (position:fixed; top:24px; left:12px; 40x40 -> menempati
+     y 24-64) cukup diberi ruang VERTIKAL lewat padding-top; konten kembali
+     memakai lebar penuh dan rata kiri seperti halaman lain. */
+  .dashboard-content:not(.dashboard-content--pushed) {
+    padding-left: 0;
+    padding-right: 0;
+    padding-top: 52px;
+  }
+}

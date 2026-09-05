@@ -1,0 +1,56 @@
+.audit-panel-image {
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 2px solid #F7D6DD;
+}
+
+.audit-panel-image-placeholder {
+  width: 100%;
+  padding: 48px 0;
+  text-align: center;
+  color: #999999;
+  font-size: 13px;
+  background: #FFF5F7;
+  border-radius: 12px;
+  border: 2px dashed #F7D6DD;
+}
+
+.audit-panel-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #FFF5F7;
+  font-size: 14px;
+}
+
+.audit-panel-row--validated {
+  background: #DFF7D8;
+  color: #236B18;
+}
+
+/* State machine Draft/Terverifikasi — sama seperti badge di
+   ReceiptHistoryTable, dipakai karena panel ini sekarang bisa menampilkan
+   nota berstatus draft juga, bukan cuma yang sudah Terverifikasi. */
+.audit-panel-status-badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  margin-bottom: 12px;
+}
+
+.audit-panel-status-badge--verified {
+  background: #D6F7D7;
+  color: #0E7F1A;
+}
+
+.audit-panel-status-badge--draft {
+  background: #EDEDED;
+  color: #666666;
+}

@@ -1,0 +1,138 @@
+.month-picker {
+  position: relative;
+  display: inline-block;
+}
+
+/* ===== Trigger (tombol yang menampilkan periode terpilih) ===== */
+.month-picker-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 170px;
+  padding: 10px 14px;
+  border: 2px solid #F7D6DD;
+  border-radius: 10px;
+  background: #FFFFFF;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  color: #4D4D4D;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 150ms ease-in-out, box-shadow 150ms ease-in-out;
+}
+
+.month-picker-trigger:hover {
+  border-color: #F3B4C5;
+}
+
+.month-picker-trigger--open {
+  border-color: #F3B4C5;
+  box-shadow: 0 0 0 3px rgba(243, 180, 197, 0.25);
+}
+
+.month-picker-value {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.month-picker-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: #4D4D4D;
+  transition: transform 200ms ease;
+  flex-shrink: 0;
+}
+
+.month-picker-chevron--up {
+  transform: rotate(180deg);
+}
+
+/* ===== Menu (panel opsi) ===== */
+.month-picker-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: #FFFFFF;
+  border: 2px solid #F7D6DD;
+  border-radius: 12px;
+  box-shadow: 0 10px 24px rgba(254, 177, 198, 0.35);
+  max-height: 280px;
+  overflow-y: auto;
+  animation: month-picker-in 160ms ease-out;
+  /* Scrollbar tipis + pink paling muda, konsisten dengan komponen lain. */
+  scrollbar-width: thin;
+  scrollbar-color: #FFD4DE transparent;
+}
+
+.month-picker-menu::-webkit-scrollbar {
+  width: 4px;
+}
+
+.month-picker-menu::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.month-picker-menu::-webkit-scrollbar-thumb {
+  background: #FFD4DE;
+  border-radius: 8px;
+}
+
+.month-picker-menu::-webkit-scrollbar-thumb:hover {
+  background: #F3B4C5;
+}
+
+@keyframes month-picker-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ===== Opsi ===== */
+.month-picker-option {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #4D4D4D;
+  cursor: pointer;
+  transition: background 150ms ease-in-out, color 150ms ease-in-out;
+}
+
+.month-picker-option:hover {
+  background: #FFECEE;
+}
+
+/* Highlight terpilih pakai pink brand (bukan biru native browser). */
+.month-picker-option--active {
+  background: #FCECEF;
+  color: #993556;
+  font-weight: 700;
+}
+
+.month-picker-option--active:hover {
+  background: #FADCE3;
+}
+
+/* "Tampilkan Semua" dipin di atas & dipisah garis dari daftar bulan. */
+.month-picker-option--all {
+  margin-bottom: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #FFECEE;
+  border-radius: 8px 8px 0 0;
+  font-weight: 700;
+  color: #993556;
+}
+
+@media (max-width: 768px) {
+  .month-picker,
+  .month-picker-trigger {
+    width: 100%;
+  }
+}

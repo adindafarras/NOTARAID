@@ -1,0 +1,60 @@
+:root {
+  --color-bg-light: #FFECEE;   /* Background halaman paling terang */
+  --color-soft-pink: #FFE0E6;  /* Background sekunder / hover state */
+  --color-peach: #FFD4DE;      /* Border ringan */
+  --color-pink-base: #FFC9D6;  /* Border standar, elemen dekoratif */
+  --color-rose: #FEBDCE;       /* Hover tombol */
+  --color-deep-pink: #FEB1C6;  /* Tombol utama, elemen paling nonjol */
+
+  --color-text-dark: #000000;
+  --color-text-muted: #8a8a8a;
+  --color-white: #ffffff;
+}
+
+/* Base button animation, dipakai di semua halaman */
+.btn-animated {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  cursor: pointer;
+}
+
+.btn-animated:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0px 6px 14px rgba(254, 189, 206, 0.4);
+}
+
+.btn-animated:active:not(:disabled) {
+  transform: translateY(0px) scale(0.97);
+  transition: transform 0.08s ease;
+}
+
+/* Varian tombol standar, dipakai lintas halaman (warna sama dengan tombol
+   aktif ProfitChart / Sidebar toggle / TransactionTable "Lihat") */
+.btn-primary {
+  background: #F3B4C5;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 12px 20px;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background: #DFDFDF;
+  color: #7D7D7D;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 12px 20px;
+}
+
+.btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

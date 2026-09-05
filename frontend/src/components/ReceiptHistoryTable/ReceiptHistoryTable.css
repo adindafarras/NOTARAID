@@ -1,0 +1,131 @@
+.rht-table-wrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.rht-table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.rht-table thead th {
+  text-align: left;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4D4D4D;
+  white-space: nowrap;
+  border-bottom: 2px solid #FFECEE;
+}
+
+.rht-table tbody td {
+  padding: 12px 14px;
+  border-top: 1px solid #FFECEE;
+  white-space: nowrap;
+}
+
+/* Kolom "Status" & "Aksi" (badge pill / tombol) ditengahkan, header ikut
+   ditengahkan juga supaya sejajar persis dengan isinya di bawahnya. */
+.rht-table th:nth-child(5),
+.rht-table td:nth-child(5),
+.rht-table th:nth-child(6),
+.rht-table td:nth-child(6) {
+  text-align: center;
+}
+
+.rht-row {
+  transition: background 150ms ease-in-out;
+}
+
+.rht-row:hover {
+  background: #FCECEF;
+}
+
+/* State machine Draft/Terverifikasi: hijau untuk Terverifikasi (hex persis
+   sesuai cek.md), abu netral untuk Draft/belum diverifikasi. */
+.rht-status-badge {
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rht-status-badge--verified {
+  background: #D6F7D7;
+  color: #0E7F1A;
+}
+
+.rht-status-badge--draft {
+  background: #EDEDED;
+  color: #666666;
+}
+
+.rht-lihat-btn {
+  background: #F3B4C5;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rht-edit-btn {
+  background: #FFFFFF;
+  color: #F3B4C5;
+  border: 2px solid #F3B4C5;
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.rht-aksi-cell {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.rht-empty {
+  text-align: center;
+  color: #999999;
+  padding: 48px 0;
+  font-size: 14px;
+}
+
+.rht-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rht-transaction-card {
+  border: 2px solid #F7D6DD;
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rht-transaction-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+
+.rht-transaction-card-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #4D4D4D;
+}
+
+.rht-transaction-card-row span:last-child {
+  color: #000000;
+  font-weight: 600;
+}

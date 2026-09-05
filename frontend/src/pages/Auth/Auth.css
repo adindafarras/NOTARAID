@@ -1,0 +1,241 @@
+/* src/pages/Auth.css — FINAL */
+
+/* Override autofill browser (Chrome/Edge) supaya tetap putih + font #4D4D4D */
+.auth-card input:-webkit-autofill,
+.auth-card input:-webkit-autofill:hover,
+.auth-card input:-webkit-autofill:focus,
+.password-wrapper input:-webkit-autofill,
+.password-wrapper input:-webkit-autofill:hover,
+.password-wrapper input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #FFFFFF inset !important;
+  -webkit-text-fill-color: #4D4D4D !important;
+  caret-color: #4D4D4D;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-light);
+  padding: 2rem 1rem;
+}
+
+/* ===== Card base (shared) ===== */
+.auth-card {
+  background: #FFFFFF;
+  border-radius: 10px;
+  box-shadow: 0px 4px 20px 3px #F4C0CD;
+  padding: 2.5rem 3rem;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+/* Card khusus Login: 538 x 362. min-height (bukan height tetap) supaya kalau
+   ada pesan error yang butuh ruang ekstra, card boleh membesar sedikit —
+   tapi TIDAK PERNAH mengecil/geser saat toggle show/hide sandi (itu yang
+   sebelumnya bikin card "loncat" ukuran ketika ikon mata diklik). */
+.auth-card-login {
+  width: 538px;
+  min-height: 362px;
+}
+
+/* Card khusus Register: 538 x 451 */
+.auth-card-register {
+  width: 538px;
+  min-height: 451px;
+}
+
+/* ===== Typography ===== */
+.auth-logo {
+  font-size: 36px;
+  font-weight: 700;
+  margin-bottom: 1.2rem;
+  color: var(--color-text-dark);
+}
+
+.auth-card h3 {
+  font-size: px;
+  font-weight: 500;
+  margin-bottom: 0.3rem;
+  color: var(--color-text-dark);
+}
+
+.auth-subtitle {
+  font-size: 15px;
+  color: #4D4D4D;
+  margin-bottom: 1.5rem;
+}
+
+.auth-card form label {
+  display: block;
+  font-size: 0.9rem;
+  color: #4D4D4D;
+  margin-bottom: 0.4rem;
+  margin-top: 1rem;
+  text-align: center;
+}
+
+.auth-card form label:first-of-type {
+  margin-top: 0;
+}
+
+/* ===== Inputs ===== */
+.auth-card input[type="email"],
+.auth-card input[type="text"],
+.password-wrapper input {
+  width: 100%;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--color-pink-base);
+  border-radius: 10px;
+  font-size: 0.9rem;
+  box-sizing: border-box;
+  outline: none;
+  background: #FFFFFF;
+  color: var(--color-text-dark);
+  text-align: left;
+  transition: border-color 0.15s;
+}
+
+.auth-card input:focus,
+.password-wrapper input:focus {
+  border-color: #F3B4C5;
+}
+
+.password-field {
+  margin-bottom: 0;
+}
+
+.password-wrapper {
+  position: relative;
+}
+
+.password-wrapper input {
+  padding-right: 2.6rem;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 0.9rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #F3B4C5;
+  display: flex;
+  align-items: center;
+  padding: 0;
+}
+
+.password-toggle:hover {
+  color: #ef8fb0;
+}
+
+.forgot-password-row {
+  text-align: right;
+  margin-top: 0.5rem;
+}
+
+.forgot-password-row a {
+  font-size: 0.8rem;
+  color: #4D4D4D;
+  text-decoration: none;
+}
+
+.forgot-password-row a:hover {
+  color: #F3B4C5;
+}
+
+/* ===== Tombol Utama + Animasi ===== */
+.auth-btn {
+  width: 100%;
+  margin-top: 1.5rem;
+  padding: 0.75rem;
+  background: #F3B4C5;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.auth-btn:hover:not(:disabled) {
+  background: #ef8fb0;
+  transform: translateY(-2px);
+  box-shadow: 0px 6px 14px rgba(243, 180, 197, 0.45);
+}
+
+.auth-btn:active:not(:disabled) {
+  transform: translateY(0px) scale(0.97);
+  box-shadow: 0px 2px 6px rgba(243, 180, 197, 0.3);
+  transition: transform 0.08s ease;
+}
+
+.auth-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.auth-error {
+  color: #d33;
+  font-size: 0.8rem;
+  margin-top: 0.6rem;
+}
+
+.auth-success {
+  color: #2a8a4a;
+  font-size: 0.85rem;
+  background: #eafaf0;
+  border-radius: 10px;
+  padding: 0.9rem;
+  margin-top: 0.5rem;
+}
+
+/* ===== Footer link: "Daftar Gratis" / "Masuk Disini" ===== */
+.auth-footer {
+  text-align: center;
+  font-size: 0.85rem;
+  margin-top: 1.2rem;
+  color: #4D4D4D;
+}
+
+.auth-footer a {
+  color: #F3B4C5;
+  font-weight: 700;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.auth-footer a:hover {
+  color: #ef8fb0;
+  text-decoration: underline;
+}
+
+/* ===== Responsive ===== */
+@media (max-width: 600px) {
+  .auth-card-login,
+  .auth-card-register {
+    width: 100%;
+    height: auto;
+    min-height: unset;
+    padding: 2rem 1.5rem;
+  }
+
+  .auth-logo {
+    font-size: 28px;
+  }
+
+  .auth-card h3 {
+    font-size: 24px;
+  }
+
+  .auth-subtitle {
+    font-size: 13px;
+  }
+}

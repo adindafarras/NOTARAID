@@ -1,0 +1,23 @@
+# Dependencies
+node_modules
+
+# Firebase Admin SDK private key — JANGAN PERNAH di-push ke GitHub
+serviceAccountKey.json
+
+# Env vars (API keys, dsb)
+.env
+.env.local
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Script output (laporan evaluasi model)
+scripts/output/
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store

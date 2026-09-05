@@ -1,0 +1,211 @@
+.sidebar {
+  width: 240px; /* selaras dengan .dashboard-content--pushed margin-left: 240px */
+  height: 100vh;
+  background: var(--color-primary-pink, #F7D6DD);
+  display: flex;
+  flex-direction: column;
+  padding: 24px 16px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  border: none;
+  box-shadow: none;
+  transition: transform 250ms ease-in-out;
+  overflow-y: auto;
+  overflow-x: hidden; /* hilangkan scrollbar horizontal kalau label agak panjang */
+}
+
+.sidebar--closed { transform: translateX(-100%); }
+.sidebar--open { transform: translateX(0); }
+
+/* padding kiri 16px SENGAJA disamakan persis dengan .sidebar-link (padding:
+   12px 16px) — supaya teks brand di sini sejajar horizontal dengan teks
+   label menu (mis. "Dashboard") di bawahnya, bukan nempel lebih ke kiri.
+   `gap` WAJIB ada di sini — .sidebar-brand-row pakai flex:1 (mengisi semua
+   sisa ruang), jadi tanpa gap, teks nama warung yang panjang mepet PERSIS
+   ke tepi tombol toggle (nyaris ketutupan) sebelum ellipsis sempat kepakai. */
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 32px;
+  padding: 0 16px;
+}
+
+.sidebar-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: #1a1a1a;
+  flex-shrink: 0;
+}
+
+/* font-size DEFAULT di sini cuma fallback sebelum useAutoShrinkText (lihat
+   Sidebar.jsx) sempat jalan — nilainya harus sinkron dengan BRAND_FONT_MAX
+   di useAutoShrinkText.js. Ukuran akhir sebenarnya di-set inline oleh JS
+   (auto-shrink cek.md opsi 1), overflow/ellipsis di bawah ini jadi FALLBACK
+   kalau nama tetap kepanjangan bahkan di font minimum (cek.md opsi 3),
+   dibantu `title` attribute (lihat Sidebar.jsx) supaya nama lengkap tetap
+   kebaca lewat hover. */
+.sidebar-brand {
+  font-family: "Poppins", sans-serif;
+  font-weight: 700;
+  font-size: 20px;
+  color: #1a1a1a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Diperkecil dari 32px -> 28px (cek.md: "beri sedikit lebih banyak ruang ke
+   kolom nama warung dibanding kolom tombol") — masih cukup besar buat tap
+   target, tapi menyisakan lebih banyak lebar horizontal untuk teks nama. */
+.sidebar-toggle-inline {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: #F3B4C5;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
+  flex-shrink: 0;
+  margin-left: auto;
+  transition: transform 150ms ease-in-out;
+}
+
+.sidebar-toggle-inline:active { transform: scale(0.9); }
+.sidebar-toggle-inline img { width: 14px; height: 14px; }
+
+.sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  text-decoration: none;
+  color: #333;
+  font-family: "Poppins", sans-serif;
+  font-size: 15px;
+  transition: background 200ms ease-in-out, transform 150ms ease-in-out;
+  white-space: nowrap;
+}
+
+.sidebar-link:active { transform: scale(0.97); }
+
+.sidebar-link--active {
+  background: #ffffff;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.sidebar-icon { width: 20px; height: 20px; flex-shrink: 0; }
+
+/* Ikon yang file SVG-nya berwarna (mis. kadaluarsa.svg = merah) dipaksa jadi
+   hitam di sidebar biar seragam dengan ikon menu lain. brightness(0) mengubah
+   warna apa pun jadi hitam pekat. */
+.sidebar-icon--dark { filter: brightness(0); }
+
+/* Terpisah dari nav biasa: menempel di bagian paling bawah sidebar
+   (margin-top: auto mendorongnya turun di dalam flex column),
+   gaya merah muda solid + teks merah supaya beda sifat dari menu navigasi. */
+.sidebar-logout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: auto;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: none;
+  background: #FFD9D9;
+  color: #C0392B;
+  font-family: "Poppins", sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 200ms ease-in-out, transform 150ms ease-in-out;
+}
+
+.sidebar-logout:hover { background: #FFC7C7; }
+.sidebar-logout:active { transform: scale(0.97); }
+.sidebar-logout img { filter: none; }
+
+.sidebar-overlay {
+  display: block;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  z-index: 25;
+}
+
+/* Browser tanpa dukungan backdrop-filter (blur di atas tidak akan tampak sama sekali) —
+   naikkan opacity tint sebagai gantinya supaya konten belakang tetap cukup tersamarkan. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sidebar-overlay {
+    background: rgba(0, 0, 0, 0.6);
+  }
+}
+
+.sidebar-toggle-floating {
+  position: fixed;
+  top: 24px;
+  left: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #F3B4C5;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 4px rgba(0, 0, 0, 0.25);
+  z-index: 35;
+  transition: transform 150ms ease-in-out;
+}
+
+.sidebar-toggle-floating:active { transform: scale(0.92); }
+.sidebar-toggle-floating img { width: 18px; height: 18px; }
+
+/* Overlay backdrop cuma perlu tampil kalau sidebar dalam mode drawer (mobile/tablet kecil) */
+@media (min-width: 769px) {
+  .sidebar-overlay {
+    display: none;
+  }
+}
+
+/* Tablet & mobile: sidebar selalu jadi overlay drawer di atas konten */
+@media (max-width: 768px) {
+  .sidebar {
+    width: 240px; /* sedikit lebih lebar di mobile biar gampang tap */
+    box-shadow: 4px 0 12px rgba(0, 0, 0, 0.15);
+  }
+}
+
+@media (max-width: 380px) {
+  .sidebar {
+    width: 85vw; /* di layar sangat sempit, sidebar isi hampir penuh layar */
+  }
+}

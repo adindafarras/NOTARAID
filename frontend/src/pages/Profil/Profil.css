@@ -1,0 +1,235 @@
+.profil-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  /* Padding atas sengaja lebih besar dari sisi lain — halaman ini pendek
+     (satu card kecil), tanpa dorongan ini kontennya nempel banget di atas
+     dan kelihatan "kurang ke tengah" dibanding halaman lain yang lebih penuh. */
+  padding: 72px 32px 32px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 1024px) {
+  .profil-page { padding: 56px 24px 24px; }
+}
+
+@media (max-width: 768px) {
+  .profil-page { padding: 40px 16px 20px; }
+}
+
+/* ===== Header: avatar + nama warung + badge "Pemilik" + email ===== */
+.profil-header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.profil-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: #F3B4C5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.profil-avatar img {
+  width: 34px;
+  height: 34px;
+  filter: brightness(0) invert(1);
+}
+
+.profil-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.profil-name {
+  font-size: 22px;
+  font-weight: 500;
+  margin: 0;
+  color: #000000;
+}
+
+.profil-owner-badge {
+  background: #FBEAF0;
+  color: #993556;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.profil-email-sub {
+  font-size: 13px;
+  color: #4D4D4D;
+  margin: 4px 0 0;
+}
+
+/* ===== Section header: "Informasi Akun" + tombol Edit ===== */
+.profil-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.profil-section-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #4D4D4D;
+  margin: 0;
+}
+
+.profil-edit-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #FFFFFF;
+  color: #F3B4C5;
+  border: 2px solid #F3B4C5;
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.profil-edit-trigger img {
+  width: 12px;
+  height: 12px;
+}
+
+/* ===== List field -> card individual per field ===== */
+.profil-field-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Putih bersih + bayangan halus netral — supaya tiap card kelihatan jelas
+   kontras dari background halaman (yang tetap tidak diubah), tanpa mengubah
+   warna latar halaman itu sendiri. */
+.profil-field-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #FFFFFF;
+  border-radius: 14px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
+  padding: 14px 18px;
+}
+
+.profil-field-icon-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #F8D3E0;
+  color: #D4537E;
+  flex-shrink: 0;
+}
+
+.profil-field-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.profil-field-label {
+  font-size: 12px;
+  color: #888780;
+}
+
+.profil-field-value {
+  font-size: 14px;
+  color: #1A1A1A;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profil-field-input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 2px solid #F7D6DD;
+  font-size: 14px;
+  font-family: inherit;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 150ms ease-in-out;
+}
+
+.profil-field-input:focus {
+  border-color: #F3B4C5;
+}
+
+.profil-verified-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #EAF3DE;
+  color: #3B6D11;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ===== Input Kata Sandi mode edit (placeholder "boleh dikosongkan" + toggle mata) ===== */
+.profil-password-input-wrapper {
+  position: relative;
+  width: 100%;
+}
+
+.profil-password-input-wrapper .profil-field-input {
+  padding-right: 2.4rem;
+}
+
+.profil-password-toggle {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: #F3B4C5;
+  display: flex;
+  align-items: center;
+  padding: 0;
+}
+
+.profil-password-toggle:hover {
+  color: #ef8fb0;
+}
+
+.profil-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .profil-actions {
+    flex-direction: column-reverse;
+  }
+
+  .profil-actions button {
+    width: 100%;
+  }
+}

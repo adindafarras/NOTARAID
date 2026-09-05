@@ -1,0 +1,137 @@
+/* src/pages/Setup.css — FINAL */
+
+.setup-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;   /* logo di atas, card di bawah — bukan sejajar */
+  align-items: center;
+  justify-content: center;
+  background: #FAE1E5;
+  padding: 2rem 1rem;
+  gap: 1.5rem;              /* jarak antara logo dan card */
+}
+
+.setup-logo {
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--color-text-dark);
+  margin: 0;
+}
+
+.setup-card {
+  background: #FFFFFF;
+  border-radius: 10px;
+  box-shadow: 0px 4px 20px 3px #F4C0CD;
+  width: 538px;
+  height: 331px;
+  padding: 2.5rem 3rem;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.setup-card .auth-logo {
+  font-size: 32px;
+  font-weight: 800;
+  margin-bottom: 1.2rem;
+  color: var(--color-text-dark);
+}
+
+.setup-card h3 {
+  font-size: 22px;
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+  color: var(--color-text-dark);
+}
+
+.setup-subtitle {
+  color: #4D4D4D;
+  font-size: 14px;
+  margin-bottom: 1.5rem;
+}
+
+.setup-card form label {
+  display: block;
+  text-align: center;
+  font-size: 0.9rem;
+  color: #4D4D4D;
+  margin-bottom: 0.4rem;
+}
+
+.setup-card input {
+  width: 100%;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--color-pink-base);
+  border-radius: 10px;
+  font-size: 0.9rem;
+  box-sizing: border-box;
+  outline: none;
+  text-align: left;
+  background: #FFFFFF;
+  color: #4D4D4D;
+  transition: border-color 0.15s;
+}
+
+.setup-card input:focus {
+  border-color: #F3B4C5;
+}
+
+/* Override autofill browser (Chrome/Edge) supaya tetap putih + font #4D4D4D */
+.setup-card input:-webkit-autofill,
+.setup-card input:-webkit-autofill:hover,
+.setup-card input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #FFFFFF inset !important;
+  -webkit-text-fill-color: #4D4D4D !important;
+  caret-color: #4D4D4D;
+  transition: background-color 5000s ease-in-out 0s;
+}
+
+/* ===== Tombol + Animasi ===== */
+.setup-card .auth-btn {
+  width: 100%;
+  margin-top: 1.5rem;
+  padding: 0.75rem;
+  background: #F3B4C5;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.setup-card .auth-btn:hover:not(:disabled) {
+  background: #ef8fb0;
+  transform: translateY(-2px);
+  box-shadow: 0px 6px 14px rgba(243, 180, 197, 0.45);
+}
+
+.setup-card .auth-btn:active:not(:disabled) {
+  transform: translateY(0px) scale(0.97);
+  box-shadow: 0px 2px 6px rgba(243, 180, 197, 0.3);
+  transition: transform 0.08s ease;
+}
+
+.setup-card .auth-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* ===== Responsive ===== */
+@media (max-width: 600px) {
+  .setup-card {
+    width: 100%;
+    height: auto;
+    padding: 2rem 1.5rem;
+  }
+
+  .setup-card .auth-logo {
+    font-size: 24px;
+  }
+
+  .setup-card h3 {
+    font-size: 18px;
+  }
+}

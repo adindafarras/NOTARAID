@@ -1,0 +1,501 @@
+/* Padding disamakan dengan Dashboard/Daftar Produk/Riwayat Audit/Profil
+   (sebelumnya halaman ini tidak punya padding sendiri, jadi judul "Scan Nota"
+   nempel ke kiri berbeda posisi dari judul halaman lain). */
+.scan-nota-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  padding: 32px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 1024px) {
+  .scan-nota-page { padding: 24px; }
+}
+
+@media (max-width: 768px) {
+  .scan-nota-page { padding: 20px 16px; }
+}
+
+/* Badge status nota (state machine Draft/Terverifikasi) di header halaman
+   Verifikasi — hijau soft konsisten dengan badge "Terverifikasi" di tempat
+   lain (mis. rht-status-badge), abu netral untuk Draft. */
+.verif-status-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.verif-status-badge--draft {
+  background: #EDEDED;
+  color: #666666;
+}
+
+.verif-status-badge--verified {
+  background: #D6F7D7;
+  color: #0E7F1A;
+}
+
+.verif-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+  align-items: start;
+}
+
+/* WAJIB minmax(0, 1fr), BUKAN 1fr. Nilai `1fr` setara `minmax(auto, 1fr)`,
+   dan `auto` di sini berarti min-width = min-content — sehingga kolom TIDAK
+   boleh menyusut di bawah lebar minimum isinya (.verif-table punya
+   min-width: 560px). Akibatnya di layar mobile kartu Verifikasi melebar
+   sampai 560px+, menembus lebar layar, lalu terpotong oleh
+   `overflow-x: hidden` milik .dashboard-content. minmax(0, ...) mengizinkan
+   kolom menyusut sampai 0 sehingga scroll horizontal tabel kembali ditangani
+   oleh .verif-table-wrapper seperti yang dimaksud semula. */
+@media (max-width: 1024px) {
+  .verif-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Grid 3 kolom SAMA LEBAR supaya label Nama Supplier/Tanggal Belanja/Total
+   Belanja selalu sejajar di baris yang sama, walau salah satu nilainya
+   (mis. nama supplier panjang) meluber ke 2 baris — beda dari flex biasa
+   yang bikin kolom lain ikut "melorot" ke tengah kalau satu kolom lebih tinggi. */
+.receipt-info-panel {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  background: #FFF5F7;
+  border-radius: 14px;
+  padding: 16px 56px 16px 20px;
+  margin-bottom: 16px;
+}
+
+/* Satu tombol edit di pojok KANAN ATAS panel — mengedit Nama Supplier &
+   Tanggal Belanja sekaligus lewat satu modal. */
+.receipt-info-edit-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+
+.receipt-info-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.receipt-info-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #000000;
+}
+
+.receipt-info-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #000000;
+  overflow-wrap: anywhere;
+}
+
+.receipt-info-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: #000000;
+}
+
+@media (max-width: 768px) {
+  .receipt-info-panel {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+.verif-table-wrapper {
+  width: 100%;
+  max-height: 420px;
+  overflow-y: auto;
+  overflow-x: auto;
+  border: 1px solid #FFECEE;
+  border-radius: 12px;
+  /* Scrollbar tipis + pink paling muda (Firefox), disamakan dengan default
+     global di index.css supaya konsisten di semua halaman. */
+  scrollbar-width: thin;
+  scrollbar-color: #FFD4DE transparent;
+}
+
+/* Scrollbar tipis + pink paling muda (Chrome/Edge/Safari). */
+.verif-table-wrapper::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.verif-table-wrapper::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.verif-table-wrapper::-webkit-scrollbar-thumb {
+  background: #FFD4DE;
+  border-radius: 8px;
+}
+
+.verif-table-wrapper::-webkit-scrollbar-thumb:hover {
+  background: #F3B4C5;
+}
+
+.verif-table {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.verif-table thead th {
+  position: sticky;
+  top: 0;
+  background: #FFF5F7;
+  text-align: left;
+  padding: 12px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4D4D4D;
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.verif-table tbody td {
+  padding: 12px 14px;
+  border-top: 1px solid #FFECEE;
+  white-space: nowrap;
+  vertical-align: top;
+  color: #000000;
+}
+
+.verif-row {
+  transition: background 150ms ease-in-out;
+}
+
+.verif-row:hover {
+  background: #FCECEF;
+}
+
+/* Baris dengan diskon > hargaBeli (hargaBeliBersih jadi negatif) — sinyal
+   visual untuk double-check, TIDAK memblokir submit/finalisasi. */
+.verif-row--warning {
+  background: #FFF6E0;
+}
+
+.verif-row--warning:hover {
+  background: #FFEFC7;
+}
+
+.verif-aksi-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ===== Kolom komposit Harga Beli/Harga Jual (cek.md "Penyederhanaan Tabel
+   Verifikasi Nota") — info utama + sub-info kecil (diskon / margin & potensi
+   laba) digabung satu sel, ganti 5 kolom terpisah sebelumnya. ===== */
+.verif-cell-main {
+  font-weight: 600;
+  color: #000000;
+}
+
+.verif-cell-unit {
+  font-weight: 400;
+  font-size: 12px;
+  color: #000000;
+}
+
+.verif-cell-sub {
+  font-size: 11px;
+  color: #000000;
+  margin-top: 2px;
+}
+
+/* Hijau (bukan pink brand lagi) — supaya baris yang ada diskon jelas beda
+   dari teks hitam standar di sekitarnya, sesuai permintaan user. */
+.verif-cell-sub--discount {
+  color: #0E7F1A;
+  font-weight: 600;
+}
+
+/* ===== Sticky columns (cek.md "Sticky Column") — Nama Produk & Kuantitas
+   tetap terlihat saat scroll ke kanan, Aksi tetap terjangkau tanpa scroll
+   balik. `left` kolom Kuantitas HARUS persis sama dengan min-width kolom
+   Nama Produk di bawah supaya menempel tepat di sebelahnya, bukan numpuk. */
+.verif-th-name,
+.verif-td-name {
+  position: sticky;
+  left: 0;
+  min-width: 170px;
+  max-width: 220px;
+}
+
+/* Specificity DIBUAT lebih tinggi dari ".verif-table tbody td" (yang sudah
+   set white-space:nowrap) supaya Nama Produk bisa wrap 2 baris kalau
+   panjang, beda dari kolom lain yang tetap satu baris. */
+.verif-table tbody td.verif-td-name {
+  white-space: normal;
+}
+
+/* Tanpa border/box-shadow pemisah — cukup mengandalkan kontras background
+   solid (putih/pink) kolom sticky terhadap konten yang lewat di bawahnya
+   saat discroll (lihat aturan background per state di bawah). */
+.verif-th-qty,
+.verif-td-qty {
+  position: sticky;
+  left: 170px;
+  text-align: center;
+}
+
+.verif-th-aksi,
+.verif-td-aksi {
+  position: sticky;
+  right: 0;
+}
+
+.verif-th-name,
+.verif-th-qty,
+.verif-th-aksi {
+  z-index: 3;
+  background: #FFF5F7;
+}
+
+/* Sel sticky (background OPAQUE sendiri, beda dari sel biasa yang transparan
+   dan cuma menampilkan background <tr> di baliknya) WAJIB punya `transition`
+   miliknya sendiri di sini — akar penyebab efek "kepisah jadi 3 bagian" yang
+   dilaporkan user BUKAN soal compositor layer, tapi karena sel sticky ini
+   dulu TIDAK py transition sama sekali, jadi warnanya SNAP instan sementara
+   <tr> di sekitarnya fade 150ms (lihat .verif-row transition) — dua
+   kecepatan beda itu yang keliatan "kepisah". Disamakan durasinya di sini,
+   seluruh baris (termasuk 3 kolom sticky) sekarang fade BARENG. */
+.verif-td-name,
+.verif-td-qty,
+.verif-td-aksi {
+  z-index: 1;
+  background: #FFFFFF;
+  transition: background 150ms ease-in-out;
+}
+
+.verif-row:hover .verif-td-name,
+.verif-row:hover .verif-td-qty,
+.verif-row:hover .verif-td-aksi {
+  background: #FCECEF;
+}
+
+.verif-row--warning .verif-td-name,
+.verif-row--warning .verif-td-qty,
+.verif-row--warning .verif-td-aksi {
+  background: #FFF6E0;
+}
+
+.verif-row--warning:hover .verif-td-name,
+.verif-row--warning:hover .verif-td-qty,
+.verif-row--warning:hover .verif-td-aksi {
+  background: #FFEFC7;
+}
+
+.verif-delete-btn {
+  background: transparent;
+  border: none;
+  padding: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: transform 150ms ease-in-out, background 150ms ease-in-out;
+}
+
+.verif-delete-btn:hover {
+  background: #FFD9D9;
+}
+
+.verif-delete-btn:active {
+  transform: scale(0.88);
+}
+
+.verif-delete-btn img {
+  width: 15px;
+  height: 15px;
+}
+
+.verif-add-item-btn {
+  margin-top: 16px;
+}
+
+.verif-edit-btn {
+  background: transparent;
+  border: none;
+  padding: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: transform 150ms ease-in-out, background 150ms ease-in-out;
+}
+
+.verif-edit-btn:hover {
+  background: #FFE0E6;
+}
+
+.verif-edit-btn:active {
+  transform: scale(0.88);
+}
+
+.verif-edit-btn img {
+  width: 15px;
+  height: 15px;
+}
+
+.verif-total-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: #FFE0E6;
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin-top: 16px;
+}
+
+.verif-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.btn-outline {
+  background: #FFFFFF;
+  color: #F3B4C5;
+  border: 2px solid #F3B4C5;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 18px;
+}
+
+.btn-outline:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Tombol "Hapus Nota" — outline merah, berubah SOLID (bukan cuma bergeser
+   tipis) saat hover supaya kontras teks selalu jelas di kedua state. */
+.verif-delete-receipt-btn {
+  background: #FFFFFF;
+  color: #D33333;
+  border: 2px solid #D33333;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 10px 18px;
+  margin-left: auto;
+}
+
+.verif-delete-receipt-btn:hover {
+  background: #D33333;
+  color: #FFFFFF;
+}
+
+@media (max-width: 768px) {
+  .verif-delete-receipt-btn {
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 768px) {
+  .verif-total-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .verif-actions {
+    flex-direction: column;
+  }
+
+  .verif-actions button {
+    width: 100%;
+  }
+}
+
+/* ===== Penyesuaian layar sempit (<=480px) =====
+   Card memakai inline style (padding: 24px) dari components/Card.jsx, jadi
+   override-nya WAJIB pakai !important — inline style selalu menang atas
+   selector CSS biasa berapa pun specificity-nya. */
+@media (max-width: 480px) {
+  .verif-card {
+    padding: 16px !important;
+  }
+
+  .receipt-info-panel {
+    padding: 14px 48px 14px 14px;
+  }
+
+  /* Kolom Kuantitas & Aksi dilepas dari sticky HORIZONTAL: di lebar layar ini,
+     Nama Produk (sticky) + Kuantitas (sticky) saja sudah memakan hampir seluruh
+     area tampak, sehingga tidak menyisakan ruang untuk kolom yang discroll —
+     sticky justru jadi kontraproduktif. Nama Produk tetap sticky karena itu
+     satu-satunya penanda identitas baris.
+
+     PENTING — `position: static` saja TIDAK cukup untuk elemen <th>. Aturan
+     `.verif-table thead th` (baris ~154) punya specificity (0,1,2) karena
+     memakai 1 class + 2 type selector, sedangkan `.verif-th-qty` hanya (0,1,0);
+     jadi `position: sticky` milik header SELALU menang atas override ini,
+     berapa pun urutannya di file. Yang justru harus dinetralkan adalah OFFSET-nya:
+     dengan `left: auto` / `right: auto`, elemen sticky berhenti menempel secara
+     horizontal namun header tabel TETAP sticky vertikal lewat `top: 0` — perilaku
+     yang memang diinginkan. Tanpa ini, kolom Kuantitas tetap terpaku di 170px
+     (menyisakan celah kosong setelah Nama Produk) dan kolom Aksi menimpa
+     kolom Harga Beli. */
+  .verif-th-qty,
+  .verif-td-qty {
+    position: static;
+    left: auto;
+  }
+
+  .verif-th-aksi,
+  .verif-td-aksi {
+    position: static;
+    right: auto;
+  }
+
+  .verif-th-name,
+  .verif-td-name {
+    min-width: 128px;
+    max-width: 150px;
+  }
+
+  .verif-table {
+    min-width: 460px;
+    font-size: 13px;
+  }
+
+  .verif-table thead th {
+    padding: 10px;
+    font-size: 12px;
+  }
+
+  .verif-table tbody td {
+    padding: 10px;
+  }
+
+  .verif-table-wrapper {
+    max-height: 360px;
+  }
+}

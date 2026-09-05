@@ -1,0 +1,61 @@
+/* Atas-tengah layar, muncul sekilas (lihat `duration` default di Toast.jsx)
+   — supaya user langsung lihat notifikasi sukses/error begitu sebuah aksi
+   (simpan, konfirmasi, dst.) selesai, tanpa menghalangi konten di tengah layar. */
+.toast {
+  position: fixed;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 420px;
+  width: calc(100% - 32px);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  padding: 16px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  z-index: 100;
+  animation: toast-pop-in 220ms cubic-bezier(0.25, 0.8, 0.4, 1);
+}
+
+/* Full warna soft per tipe (bukan lagi putih + garis kiri berwarna). */
+.toast--success { background: #DFF7D8; color: #236B18; }
+.toast--error { background: #FDE2E2; color: #B71C1C; }
+.toast--info { background: #FFE0E6; color: #8A3B4F; }
+
+.toast span {
+  flex: 1;
+}
+
+.toast-close {
+  background: transparent;
+  border: none;
+  font-size: 18px;
+  line-height: 1;
+  color: inherit;
+  opacity: 0.6;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 150ms ease-in-out, opacity 150ms ease-in-out;
+}
+
+.toast-close:hover {
+  opacity: 1;
+}
+
+.toast-close:active {
+  transform: scale(0.85);
+}
+
+@keyframes toast-pop-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+@media (max-width: 480px) {
+  .toast {
+    width: calc(100% - 24px);
+  }
+}

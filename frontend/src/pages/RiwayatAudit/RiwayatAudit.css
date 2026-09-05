@@ -1,0 +1,218 @@
+.ra-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  padding: 32px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 1024px) {
+  .ra-page { padding: 24px; }
+}
+
+@media (max-width: 768px) {
+  .ra-page { padding: 20px 16px; }
+}
+
+/* ===== Header: judul + dropdown bulan (MonthPicker, komponen shared) ===== */
+.ra-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .ra-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ===== Grid 9 kartu ringkasan ===== */
+.ra-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.ra-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
+}
+
+.ra-card {
+  transition: transform 180ms ease-in-out, box-shadow 180ms ease-in-out;
+}
+
+@media (max-width: 1024px) {
+  .ra-cards-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .ra-cards-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Tabel "Riwayat Nota Transaksi" & Audit Panel modal dipindah jadi komponen
+   shared (components/ReceiptHistoryTable.jsx & components/AuditPanelModal.jsx)
+   supaya Dashboard bisa reuse persis, tidak ada gaya yang di sini lagi. */
+
+/* ===== Filter status pada tabel Riwayat Nota Transaksi =====
+   Dropdown CUSTOM (StatusFilterDropdown.jsx), bukan <select> native — CSS
+   tidak bisa mendandani panel opsi <select> yang terbuka (dirender OS,
+   makanya sebelumnya kepotong keliatan highlight biru bawaan browser).
+   Struktur & token warna sengaja disamakan dengan MonthPicker.css supaya
+   kedua dropdown di halaman ini terlihat sepasang, bukan CSS yang di-share
+   lintas file (menghindari coupling implisit ke komponen lain). */
+.ra-status-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ra-status-filter-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #7D7D7D;
+}
+
+.ra-status-dd {
+  position: relative;
+  display: inline-block;
+}
+
+.ra-status-dd-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 190px;
+  padding: 8px 12px;
+  border: 2px solid #F7D6DD;
+  border-radius: 8px;
+  background: #FFFFFF;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #993556;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 150ms ease-in-out, box-shadow 150ms ease-in-out;
+}
+
+.ra-status-dd-trigger:hover {
+  border-color: #F3B4C5;
+}
+
+.ra-status-dd-trigger--open {
+  border-color: #F3B4C5;
+  box-shadow: 0 0 0 3px rgba(243, 180, 197, 0.25);
+}
+
+.ra-status-dd-value {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ra-status-dd-chevron {
+  display: inline-flex;
+  align-items: center;
+  color: #993556;
+  transition: transform 200ms ease;
+  flex-shrink: 0;
+}
+
+.ra-status-dd-chevron--up {
+  transform: rotate(180deg);
+}
+
+.ra-status-dd-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: #FFFFFF;
+  border: 2px solid #F7D6DD;
+  border-radius: 12px;
+  box-shadow: 0 10px 24px rgba(254, 177, 198, 0.35);
+  animation: ra-status-dd-in 160ms ease-out;
+}
+
+@keyframes ra-status-dd-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ra-status-dd-option {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #4D4D4D;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms ease-in-out, color 150ms ease-in-out;
+}
+
+.ra-status-dd-option:hover {
+  background: #FFECEE;
+}
+
+.ra-status-dd-option--active {
+  background: #FCECEF;
+  color: #993556;
+  font-weight: 700;
+}
+
+.ra-status-dd-option--active:hover {
+  background: #FADCE3;
+}
+
+@media (max-width: 768px) {
+  .ra-status-filter {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .ra-status-dd,
+  .ra-status-dd-trigger {
+    flex: 1;
+    width: 100%;
+  }
+}
+
+/* ===== ManualEntryModal: periode + deskripsi + contoh ===== */
+.ra-modal-period {
+  font-size: 14px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.ra-modal-desc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ra-modal-desc p {
+  margin: 0;
+  font-size: 13px;
+  color: #4D4D4D;
+  line-height: 1.5;
+}
+
+.ra-modal-example {
+  font-style: italic;
+  color: #999999 !important;
+}
