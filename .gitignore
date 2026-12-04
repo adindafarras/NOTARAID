@@ -1,0 +1,38 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.sw?
+
+# Node / Vite
+node_modules/
+frontend/dist/
+frontend/dist-ssr/
+logs/
+*.log
+npm-debug.log*
+
+# Python / ml-service
+**/__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+ml-service/.venv/
+ml-service/venv/
+.pytest_cache/
+
+# Secrets & local env
+.env
+.env.local
+.env.*.local
+!frontend/.env.production
+backend/serviceAccountKey.json
+
+# Heavy / temporary files & archives
+*.zip
+colab-dataset*
+*.traineddata
+backend/scripts/output/
