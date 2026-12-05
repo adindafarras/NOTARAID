@@ -16,9 +16,20 @@ const sseService = require("./sseService");
 const NOT_FOUND_MSG = (label, id) => `${label} dengan id '${id}' tidak ditemukan.`;
 
 // Buat nota baru + hitung item lewat createItemSchema + totalnya.
+// Kategori produk diisi otomatis dari katalog products milik user jika belum diisi di payload.
 async function addReceipt(userId, data) {
   const rawItems = data.items || [];
-  const items = rawItems.map((it) => createItemSchema(it));
+  const existingProducts = await getAllProducts(userId);
+  const categoryBySlug = new Map(
+    existingProducts
+      .filter((p) => p.kategori)
+      .map((p) => [slugify(p.itemName || ""), p.kategori])
+  );
+
+  const items = rawItems.map((it) => {
+    const autoKategori = it.kategori || categoryBySlug.get(slugify(it.itemName || "")) || "";
+    return createItemSchema({ ...it, kategori: autoKategori });
+  });
   const totals = computeTotals(items);
 
   const payload = createReceiptSchema({
@@ -34,11 +45,12 @@ async function addReceipt(userId, data) {
   return { id: ref.id, ...payload };
 }
 
-// List semua nota milik userId, sort createdAt desc di JS (hindari butuh composite index).
-async function getAllReceipts(userId) {
+// List semua nota milik userId (secara default menyembunyikan nota sintetis), sort createdAt desc di JS.
+async function getAllReceipts(userId, options = {}) {
   const snap = await db.collection("receipts").where("userId", "==", userId).get();
   return snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
+    .filter((r) => options.includeSynthetic || r.isSynthetic !== true)
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
 }
 
@@ -151,7 +163,12 @@ async function updateReceiptItem(userId, receiptId, itemIndex, itemData) {
     throw new Error(`itemIndex '${itemIndex}' di luar jangkauan (0-${items.length - 1}).`);
   }
 
-  const updatedItem = createItemSchema({ ...items[idx], ...itemData });
+  const prevItem = items[idx];
+  const updatedItem = createItemSchema({
+    ...prevItem,
+    ...itemData,
+    ocrChecked: itemData.ocrChecked !== undefined ? itemData.ocrChecked : true,
+  });
   const newItems = [...items];
   newItems[idx] = updatedItem;
   const totals = computeTotals(newItems);
@@ -208,29 +225,40 @@ async function updateReceiptSupplier(userId, receiptId, supplierName) {
   return { id: receiptId, supplierName };
 }
 
-// Finalisasi nota jadi Terverifikasi: validasi ketat, upsert produk+stok per item (re-finalisasi tidak dobel-tambah stok).
+// Finalisasi nota jadi Terverifikasi: validasi ketat, tandai marginDivalidasi=true, upsert produk+stok per item (re-finalisasi tidak dobel-tambah stok).
 async function verifyReceipt(userId, receiptId) {
   const { receiptRef, data } = await getOwnedReceiptRef(userId, receiptId);
 
   const items = data.items || [];
   assertReceiptReadyToFinalize(items);
 
-  const totals = computeTotals(items);
+  const validatedItems = items.map((it) =>
+    createItemSchema({
+      ...it,
+      marginDivalidasi: true,
+    })
+  );
+
+  const totals = computeTotals(validatedItems);
   const isReFinalize = data.status === "Terverifikasi";
 
-  for (const it of items) {
+  for (const it of validatedItems) {
     await upsertProduct(userId, {
       itemName: it.itemName,
       hargaBeli: it.hargaBeliBersih,
       hargaJual: it.hargaJualSatuan,
       addStok: isReFinalize ? 0 : it.qty,
+      kategori: it.kategori || "",
+      satuanKemasan: it.satuanKemasan || "",
+      isiPerSatuan: it.isiPerSatuan || 1,
+      lastSupplier: data.supplierName || "",
     });
   }
 
   const updatedAt = new Date().toISOString();
-  await receiptRef.update({ ...totals, status: "Terverifikasi", updatedAt });
+  await receiptRef.update({ items: validatedItems, ...totals, status: "Terverifikasi", updatedAt });
   sseService.broadcast(userId);
-  return { id: receiptId, status: "Terverifikasi", ...totals };
+  return { id: receiptId, status: "Terverifikasi", items: validatedItems, ...totals };
 }
 
 // Simpan sebagai draf: validasi longgar, status tidak diubah, cuma update updatedAt.
@@ -272,6 +300,17 @@ async function upsertProduct(userId, data) {
       itemName, hargaBeli, hargaJual,
       stok: stokBaru,
       isExpired: prev.isExpired || false,
+      kategori: data.kategori != null && data.kategori !== "" ? data.kategori : (prev.kategori || ""),
+      satuanKemasan:
+        data.satuanKemasan != null && data.satuanKemasan !== ""
+          ? data.satuanKemasan
+          : (prev.satuanKemasan || ""),
+      isiPerSatuan:
+        Number(data.isiPerSatuan) > 1 ? Number(data.isiPerSatuan) : (prev.isiPerSatuan || 1),
+      lastSupplier:
+        data.lastSupplier != null && data.lastSupplier !== ""
+          ? data.lastSupplier
+          : (prev.lastSupplier || ""),
     });
     await ref.set(payload);
     sseService.broadcast(userId);
@@ -279,7 +318,17 @@ async function upsertProduct(userId, data) {
   }
 
   const stokAwal = addStok != null ? Number(addStok) : stok != null ? Number(stok) : 0;
-  const payload = createProductSchema({ userId, itemName, hargaBeli, hargaJual, stok: stokAwal });
+  const payload = createProductSchema({
+    userId,
+    itemName,
+    hargaBeli,
+    hargaJual,
+    stok: stokAwal,
+    kategori: data.kategori || "",
+    satuanKemasan: data.satuanKemasan || "",
+    isiPerSatuan: data.isiPerSatuan || 1,
+    lastSupplier: data.lastSupplier || "",
+  });
   await ref.set(payload);
   sseService.broadcast(userId);
   return { id, ...payload };
@@ -416,8 +465,8 @@ async function getAllExpiredLogs(userId) {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
-// List nota Terverifikasi satu bulan (filter tanggal string prefix, bukan range Timestamp).
-async function getVerifiedReceiptsByMonth(userId, monthYear) {
+// List nota Terverifikasi satu bulan (filter tanggal string prefix, bukan range Timestamp; default non-sintetis).
+async function getVerifiedReceiptsByMonth(userId, monthYear, options = {}) {
   const snap = await db
     .collection("receipts")
     .where("userId", "==", userId)
@@ -426,17 +475,24 @@ async function getVerifiedReceiptsByMonth(userId, monthYear) {
 
   return snap.docs
     .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((r) => typeof r.date === "string" && r.date.startsWith(monthYear));
+    .filter(
+      (r) =>
+        (options.includeSynthetic || r.isSynthetic !== true) &&
+        typeof r.date === "string" &&
+        r.date.startsWith(monthYear)
+    );
 }
 
-// List semua nota Terverifikasi lintas bulan (opsi "Tampilkan Semua").
-async function getAllVerifiedReceipts(userId) {
+// List semua nota Terverifikasi lintas bulan (opsi "Tampilkan Semua"; default non-sintetis).
+async function getAllVerifiedReceipts(userId, options = {}) {
   const snap = await db
     .collection("receipts")
     .where("userId", "==", userId)
     .where("status", "==", "Terverifikasi")
     .get();
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .filter((r) => options.includeSynthetic || r.isSynthetic !== true);
 }
 
 // Ambil biaya operasional/pendapatan lain satu bulan, fallback 0 kalau belum ada.

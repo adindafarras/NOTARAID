@@ -167,7 +167,12 @@ export default function DaftarProduk() {
                 )}
                 {filtered.map((p) => (
                   <tr key={p.id} className="dp-row">
-                    <td>{p.itemName}</td>
+                    <td>
+                      <div>{p.itemName}</div>
+                      <div style={{ fontSize: '11px', color: '#8A8A8A', marginTop: '2px' }}>
+                        {p.kategori || 'Belum dikategori'}
+                      </div>
+                    </td>
                     <td>{formatRupiah(p.hargaBeli)}</td>
                     <td>{formatRupiah(p.hargaJual)}</td>
                     <td>{p.stok}</td>
@@ -211,7 +216,12 @@ export default function DaftarProduk() {
             {filtered.map((p) => (
               <div key={p.id} className="dp-product-card">
                 <div className="dp-product-card-header">
-                  <strong>{p.itemName}</strong>
+                  <div>
+                    <strong>{p.itemName}</strong>
+                    <div style={{ fontSize: '11px', color: '#8A8A8A', marginTop: '2px' }}>
+                      {p.kategori || 'Belum dikategori'}
+                    </div>
+                  </div>
                   <button
                     type="button"
                     className="dp-action-btn"

@@ -1,10 +1,10 @@
-// Kartu upload file nota (drag&drop atau pilih file), validasi tipe JPG/PNG. Terhubung ke: components/Card.jsx
+// Kartu upload file nota (drag&drop atau pilih file), validasi tipe JPG/PNG/PDF. Terhubung ke: components/Card.jsx
 import { useRef, useState } from 'react';
 import Card from '../../components/Card';
 import fileIcon from '../../assets/file.svg';
 import xIcon from '../../assets/x.svg';
 
-const ACCEPTED_TYPES = ['image/jpeg', 'image/jpg', 'image/png'];
+const ACCEPTED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];
 
 export default function UploadCard({ onFileSelected, onClose, onInvalidFile }) {
   const inputRef = useRef(null);
@@ -12,8 +12,9 @@ export default function UploadCard({ onFileSelected, onClose, onInvalidFile }) {
 
   const validateAndSelect = (file) => {
     if (!file) return;
-    if (!ACCEPTED_TYPES.includes(file.type)) {
-      onInvalidFile('Format file tidak didukung. Gunakan JPG, JPEG, atau PNG.');
+    const isPdfByExt = file.name?.toLowerCase().endsWith('.pdf');
+    if (!ACCEPTED_TYPES.includes(file.type) && !isPdfByExt) {
+      onInvalidFile('Format file tidak didukung. Gunakan JPG, JPEG, PNG, atau PDF.');
       return;
     }
     onFileSelected(file);
@@ -73,13 +74,16 @@ export default function UploadCard({ onFileSelected, onClose, onInvalidFile }) {
           <p style={{ fontSize: '15px', fontWeight: 600, color: '#333333', margin: 0, textAlign: 'center' }}>
             Tarik dan Lepas File Nota di Sini
           </p>
+          <p style={{ fontSize: '12px', color: '#8a8a8a', margin: '-8px 0 0', textAlign: 'center' }}>
+            Mendukung JPG, JPEG, PNG, dan PDF (maks. 10 MB)
+          </p>
           <button className="btn-animated btn-primary" onClick={() => inputRef.current?.click()}>
             Pilih File
           </button>
           <input
             ref={inputRef}
             type="file"
-            accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+            accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
             style={{ display: 'none' }}
             onChange={(e) => validateAndSelect(e.target.files?.[0])}
           />

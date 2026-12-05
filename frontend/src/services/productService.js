@@ -7,8 +7,8 @@ export async function getAllProducts() {
 }
 
 // id opsional: kalau dikirim (alur Edit Produk), backend update dokumen itu langsung, bukan re-derive via slugify.
-export async function upsertProduct({ id, itemName, hargaBeli, hargaJual, stok }) {
-  const res = await api.post('/products', { id, itemName, hargaBeli, hargaJual, stok });
+export async function upsertProduct({ id, itemName, hargaBeli, hargaJual, stok, kategori }) {
+  const res = await api.post('/products', { id, itemName, hargaBeli, hargaJual, stok, kategori });
   return res.data.data;
 }
 

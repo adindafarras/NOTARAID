@@ -1,5 +1,21 @@
 // Factory functions untuk struktur dokumen Firestore (receipts/items/products/operational_expenses/expired_logs).
 // Terhubung ke: services/firestoreService.js, services/receiptValidation.js, tests/parser.test.js
+
+const PRODUCT_CATEGORIES = [
+  'Beras & Tepung',
+  'Minyak',
+  'Gula',
+  'Mi Instan',
+  'Minuman',
+  'Rokok',
+  'Sabun & Deterjen',
+  'Bumbu',
+  'Snack',
+  'Susu',
+  'Perlengkapan Rumah',
+  'Lainnya',
+];
+
 // Buat objek dokumen nota baru. userId wajib (diisi controller dari req.user.uid), default "" cuma fallback teknis.
 function createReceiptSchema({
   userId = "",
@@ -12,6 +28,10 @@ function createReceiptSchema({
   imageUrl, // legacy: field lama nota 1 foto — dinormalisasi ke imageUrls di bawah, tidak ditulis lagi ke dokumen baru
   imageUrls, // nota bisa >1 foto (mis. nota 2 halaman) — array URL Firebase Storage
   aiExtractTotal = totalBelanja, // snapshot beku hasil OCR mentah, dipakai Audit Panel baris "AI Extract"
+  isSynthetic = false,
+  ocrEngine = null,
+  ocrConfidenceAvg = null,
+  ocrRawText = "",
 }) {
   const now = new Date().toISOString();
   const normalizedImageUrls = Array.isArray(imageUrls)
@@ -29,6 +49,13 @@ function createReceiptSchema({
     items,
     imageUrls: normalizedImageUrls,
     aiExtractTotal: Number(aiExtractTotal),
+    isSynthetic: Boolean(isSynthetic),
+    ocrEngine: ocrEngine || null,
+    ocrConfidenceAvg:
+      ocrConfidenceAvg !== null && ocrConfidenceAvg !== undefined && !Number.isNaN(Number(ocrConfidenceAvg))
+        ? Number(ocrConfidenceAvg)
+        : null,
+    ocrRawText: String(ocrRawText || ""),
     createdAt: now,
     updatedAt: now,
   };
@@ -45,6 +72,12 @@ function createItemSchema({
   markupPercent = 0,
   isiPerSatuan = 1,
   satuanKemasan = "",
+  kategori = "",
+  ocrConfidence = null,
+  ocrChecked = false,
+  marginRekomendasi = null,
+  marginDivalidasi = false,
+  sumberMargin = "manual",
 }) {
   const quantity = Number(qty);
   const beli = Number(hargaBeli);
@@ -67,6 +100,18 @@ function createItemSchema({
     hargaJualSatuan,
     isiPerSatuan: Number(isiPerSatuan) || 1,
     satuanKemasan,
+    kategori: String(kategori || ""),
+    ocrConfidence:
+      ocrConfidence !== null && ocrConfidence !== undefined && !Number.isNaN(Number(ocrConfidence))
+        ? Number(ocrConfidence)
+        : null,
+    ocrChecked: Boolean(ocrChecked),
+    marginRekomendasi:
+      marginRekomendasi !== null && marginRekomendasi !== undefined && !Number.isNaN(Number(marginRekomendasi))
+        ? Number(marginRekomendasi)
+        : null,
+    marginDivalidasi: Boolean(marginDivalidasi),
+    sumberMargin: sumberMargin || "manual",
   };
 }
 
@@ -78,6 +123,10 @@ function createProductSchema({
   hargaJual = 0,
   stok = 0,
   isExpired = false,
+  kategori = "",
+  satuanKemasan = "",
+  isiPerSatuan = 1,
+  lastSupplier = "",
 }) {
   return {
     userId,
@@ -86,6 +135,10 @@ function createProductSchema({
     hargaJual: Number(hargaJual),
     stok: Number(stok),
     isExpired: Boolean(isExpired),
+    kategori: String(kategori || ""),
+    satuanKemasan: String(satuanKemasan || ""),
+    isiPerSatuan: Number(isiPerSatuan) || 1,
+    lastSupplier: String(lastSupplier || ""),
     updatedAt: new Date().toISOString(),
   };
 }
@@ -134,6 +187,7 @@ function createExpiredLogSchema({
 }
 
 module.exports = {
+  PRODUCT_CATEGORIES,
   createReceiptSchema,
   createItemSchema,
   createProductSchema,

@@ -1,6 +1,7 @@
 // Modal edit produk (Nama/Harga Beli/Harga Jual/Margin/Stok). Terhubung ke: components/Modal/Modal.jsx
 import { useState } from 'react';
 import Modal from '../../components/Modal/Modal';
+import { PRODUCT_CATEGORIES } from '../../utils/categories';
 
 // Margin adalah angka turunan (hargaJual = hargaBeli*(1+margin/100)), tidak tersimpan di backend.
 function computeMargin(hargaBeli, hargaJual) {
@@ -19,6 +20,7 @@ function computeHargaJual(hargaBeli, margin) {
 // Di-remount lewat key={product?.id} dari parent tiap kali produk berganti, jadi state aman diinit dari props sekali.
 export default function EditProdukModal({ product, onClose, onSave, isSaving, onRequestDelete }) {
   const [itemName, setItemName] = useState(product?.itemName ?? '');
+  const [kategori, setKategori] = useState(product?.kategori ?? '');
   const [hargaBeli, setHargaBeli] = useState(String(product?.hargaBeli ?? ''));
   const [hargaJual, setHargaJual] = useState(String(product?.hargaJual ?? ''));
   const [margin, setMargin] = useState(computeMargin(product?.hargaBeli, product?.hargaJual));
@@ -55,6 +57,18 @@ export default function EditProdukModal({ product, onClose, onSave, isSaving, on
           <div className="modal-field">
             <label>Nama Produk</label>
             <input type="text" value={itemName} onChange={(e) => setItemName(e.target.value)} autoFocus />
+          </div>
+
+          <div className="modal-field">
+            <label>Kategori Produk</label>
+            <select value={kategori} onChange={(e) => setKategori(e.target.value)}>
+              <option value="">-- Pilih Kategori --</option>
+              {PRODUCT_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="modal-field-row">
@@ -103,6 +117,7 @@ export default function EditProdukModal({ product, onClose, onSave, isSaving, on
               onClick={() =>
                 onSave(product.id, {
                   itemName: itemName.trim(),
+                  kategori,
                   hargaBeli: Number(hargaBeli),
                   hargaJual: Number(hargaJual),
                   stok: Number(stok),

@@ -499,3 +499,256 @@
     max-height: 360px;
   }
 }
+
+/* ===== Banner Kualitas Pembacaan PaddleOCR & Badge Hasil OCR (Fase 1) ===== */
+.ocr-quality-card {
+  border: 1.5px solid #F7D6DD;
+  border-radius: 14px;
+  background: #FFFFFF;
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.ocr-quality-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+}
+
+.ocr-quality-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ocr-quality-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ocr-quality-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #FFF0F4;
+  color: #C95B7A;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ocr-quality-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1F2937;
+}
+
+.ocr-quality-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  letter-spacing: 0.02em;
+}
+
+.ocr-quality-pill--warn {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.ocr-quality-pill--ok {
+  background: #DCFCE7;
+  color: #166534;
+}
+
+.ocr-quality-desc {
+  margin: 0;
+  font-size: 12px;
+  color: #6B7280;
+  line-height: 1.45;
+}
+
+.ocr-quality-note {
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: #92400E;
+}
+
+.ocr-confidence-box {
+  background: #2D1821;
+  color: #FFFFFF;
+  border-radius: 12px;
+  padding: 12px 16px;
+  min-width: 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ocr-confidence-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #F3B4C5;
+}
+
+.ocr-confidence-value {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.ocr-confidence-value span {
+  font-size: 14px;
+  font-weight: 600;
+  margin-left: 2px;
+}
+
+.ocr-confidence-bar {
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.ocr-confidence-fill {
+  height: 100%;
+  background: #F3B4C5;
+  border-radius: 999px;
+}
+
+.ocr-quality-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid #FCECEF;
+  background: #FFF9FA;
+}
+
+.ocr-quality-stat {
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+}
+
+.ocr-quality-stat + .ocr-quality-stat {
+  border-left: 1px solid #FCECEF;
+}
+
+.ocr-quality-stat-label {
+  font-size: 11px;
+  color: #6B7280;
+}
+
+.ocr-quality-stat-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1F2937;
+}
+
+.verif-item-title {
+  font-weight: 600;
+  color: #111827;
+}
+
+.verif-item-category {
+  font-size: 11px;
+  color: #8A8A8A;
+  margin-top: 2px;
+}
+
+.verif-ocr-none {
+  color: #9CA3AF;
+  font-size: 12px;
+}
+
+.verif-ocr-warn-box {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 10px;
+  padding: 6px 10px;
+}
+
+.verif-ocr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.verif-ocr-badge--ok {
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  color: #065F46;
+}
+
+.verif-ocr-badge--checked {
+  background: #F0FDF4;
+  border: 1px solid #BBF7D0;
+  color: #166534;
+}
+
+.verif-ocr-badge--warn {
+  background: transparent;
+  padding: 0;
+  color: #92400E;
+}
+
+.verif-ocr-fix-btn {
+  background: #92400E;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.verif-ocr-fix-btn:hover {
+  background: #78350F;
+}
+
+@media (max-width: 768px) {
+  .ocr-quality-top {
+    flex-direction: column;
+    padding: 14px;
+  }
+
+  .ocr-confidence-box {
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .ocr-quality-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .ocr-quality-stat + .ocr-quality-stat {
+    border-left: none;
+    border-top: 1px solid #FCECEF;
+  }
+}

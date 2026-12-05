@@ -11,7 +11,7 @@ const uploadMiddleware = (req, res, next) => {
   upload.single('image')(req, res, (err) => {
     if (err) {
       const message = err.code === 'LIMIT_FILE_SIZE'
-        ? 'Ukuran file terlalu besar, maksimal 5 MB'
+        ? 'Ukuran file terlalu besar, maksimal 10 MB'
         : err.message;
       return res.status(400).json({
         success: false,

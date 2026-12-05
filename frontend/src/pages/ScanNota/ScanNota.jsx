@@ -14,6 +14,7 @@ import NotaPreviewPanel from './NotaPreviewPanel';
 import ReceiptInfoPanel from './ReceiptInfoPanel';
 import EditItemModal from './EditItemModal';
 import EditReceiptInfoModal from './EditReceiptInfoModal';
+import OcrQualityBanner from './OcrQualityBanner';
 import {
   runOcr,
   createReceipt,
@@ -139,11 +140,16 @@ export default function ScanNota() {
   }, []);
 
   const processImage = useCallback(async (file) => {
-    const previewUrl = URL.createObjectURL(file);
-    blobUrlsRef.current.push(previewUrl);
-    setImagePreviewUrls([previewUrl]);
+    const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
+      const previewUrl = URL.createObjectURL(file);
+      blobUrlsRef.current.push(previewUrl);
+      setImagePreviewUrls([previewUrl]);
+    } else {
+      setImagePreviewUrls([]);
+    }
 
-    setProcessingMessage('Memproses OCR nota...');
+    setProcessingMessage(isPdf ? 'Memproses OCR PDF nota...' : 'Memproses OCR nota...');
     setIsProcessing(true);
     try {
       const ocrRes = await runOcr(file);
@@ -152,6 +158,16 @@ export default function ScanNota() {
         showToast('error', ocrRes.message || 'Gagal memproses nota. Silakan coba lagi.');
         setViewMode('upload');
         return;
+      }
+
+      const uploadedUrls =
+        Array.isArray(ocrRes.imageUrls) && ocrRes.imageUrls.length > 0
+          ? ocrRes.imageUrls
+          : ocrRes.imageUrl
+            ? [ocrRes.imageUrl]
+            : [];
+      if (isPdf && uploadedUrls.length > 0) {
+        setImagePreviewUrls(uploadedUrls);
       }
 
       const parsed = ocrRes.parsedData;
@@ -167,13 +183,17 @@ export default function ScanNota() {
       const newReceipt = await createReceipt({
         date: parsed?.date,
         supplierName: parsed?.supplierName,
-        imageUrl: ocrRes.imageUrl || '',
+        imageUrls: uploadedUrls,
+        ocrEngine: ocrRes.ocrEngine || null,
+        ocrConfidenceAvg: ocrRes.ocrConfidenceAvg ?? parsed?.ocrConfidenceAvg ?? null,
+        ocrRawText: ocrRes.rawText || '',
         items: detectedItems.map((item) => ({
           itemName: item.itemName,
           qty: parseQuantity(item.quantityRaw),
           hargaBeli: item.hargaBeliSatuan,
           diskon: item.diskon ?? null,
           markupPercent: 0,
+          ocrConfidence: item.ocrConfidence ?? null,
         })),
       });
 
@@ -197,12 +217,15 @@ export default function ScanNota() {
     }
   }, [showToast]);
 
-  // Foto halaman ke-2 dst. dari nota yang sama: OCR ulang, foto ditambahkan ke imageUrls, item hasil bacaan
+  // Foto/PDF halaman ke-2 dst. dari nota yang sama: OCR ulang, halaman ditambahkan ke imageUrls, item hasil bacaan
   // digabung ke items yang sudah ada (form Verifikasi tetap satu — bukan wizard per-halaman terpisah).
   const processAdditionalPage = useCallback(async (file) => {
-    const previewUrl = URL.createObjectURL(file);
-    blobUrlsRef.current.push(previewUrl);
-    setImagePreviewUrls((prev) => [...prev, previewUrl]);
+    const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf');
+    if (!isPdf) {
+      const previewUrl = URL.createObjectURL(file);
+      blobUrlsRef.current.push(previewUrl);
+      setImagePreviewUrls((prev) => [...prev, previewUrl]);
+    }
 
     setProcessingMessage('Memproses OCR halaman tambahan...');
     setIsProcessing(true);
@@ -214,8 +237,18 @@ export default function ScanNota() {
         return;
       }
 
-      if (ocrRes.imageUrl) {
-        await addReceiptImage(receipt.id, ocrRes.imageUrl);
+      const addedUrls =
+        Array.isArray(ocrRes.imageUrls) && ocrRes.imageUrls.length > 0
+          ? ocrRes.imageUrls
+          : ocrRes.imageUrl
+            ? [ocrRes.imageUrl]
+            : [];
+
+      for (const u of addedUrls) {
+        await addReceiptImage(receipt.id, u);
+      }
+      if (isPdf && addedUrls.length > 0) {
+        setImagePreviewUrls((prev) => [...prev, ...addedUrls]);
       }
 
       const detectedItems = ocrRes.parsedData?.items || [];
@@ -229,6 +262,7 @@ export default function ScanNota() {
           hargaBeli: item.hargaBeliSatuan,
           diskon: item.diskon ?? null,
           markupPercent: 0,
+          ocrConfidence: item.ocrConfidence ?? null,
         });
         latestTotals = result.totals;
         newItems.push(result.item);
@@ -239,7 +273,7 @@ export default function ScanNota() {
         totalBelanja: latestTotals.totalBelanja,
         totalPotensiLaba: latestTotals.totalPotensiLaba,
         items: [...prev.items, ...newItems],
-        imageUrls: [...getImageUrls(prev), ocrRes.imageUrl].filter(Boolean),
+        imageUrls: [...getImageUrls(prev), ...addedUrls].filter(Boolean),
       }));
 
       if (detectedItems.length === 0) {
@@ -473,6 +507,8 @@ export default function ScanNota() {
                 {receipt.status === 'Terverifikasi' ? 'Terverifikasi' : 'Belum Diverifikasi'}
               </span>
             </div>
+
+            <OcrQualityBanner receipt={receipt} />
 
             <ReceiptInfoPanel
               supplierName={receipt.supplierName}
