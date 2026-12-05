@@ -168,7 +168,8 @@
   color: #4D4D4D;
 }
 
-.modal-field input {
+.modal-field input,
+.modal-field select {
   width: 100%;
   padding: 10px 12px;
   border-radius: 8px;
@@ -181,7 +182,8 @@
   transition: border-color 150ms ease-in-out;
 }
 
-.modal-field input:focus {
+.modal-field input:focus,
+.modal-field select:focus {
   border-color: #F3B4C5;
 }
 

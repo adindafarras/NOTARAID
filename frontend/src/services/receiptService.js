@@ -10,11 +10,32 @@ export async function runOcr(file) {
   return res.data;
 }
 
-// Bikin nota + isi semua item hasil OCR sekaligus. imageUrl (foto pertama) dikirim sebagai imageUrls[]
-// karena nota bisa lebih dari 1 halaman/foto (lihat addReceiptImage untuk halaman tambahan).
-export async function createReceipt({ date, supplierName, imageUrl, items }) {
+// Bikin nota + isi semua item hasil OCR sekaligus. imageUrls mendukung multi-halaman (termasuk PDF terkonversi).
+export async function createReceipt({
+  date,
+  supplierName,
+  imageUrl,
+  imageUrls,
+  items,
+  ocrEngine = null,
+  ocrConfidenceAvg = null,
+  ocrRawText = '',
+}) {
+  const normalizedUrls =
+    Array.isArray(imageUrls) && imageUrls.length > 0
+      ? imageUrls
+      : imageUrl
+        ? [imageUrl]
+        : [];
   const res = await api.post('/receipts', {
-    date, supplierName, imageUrls: imageUrl ? [imageUrl] : [], items, status: 'Draft',
+    date,
+    supplierName,
+    imageUrls: normalizedUrls,
+    items,
+    ocrEngine,
+    ocrConfidenceAvg,
+    ocrRawText,
+    status: 'Draft',
   });
   return res.data.data;
 }

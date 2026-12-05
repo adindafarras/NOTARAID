@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Modal from '../../components/Modal/Modal';
 import { sanitizeIndoNumberInput, parseIndoNumber, formatIndoNumberForInput } from '../../utils/indoNumber';
+import { PRODUCT_CATEGORIES } from '../../utils/categories';
 
 const fieldStyle = {
   width: '100%',
@@ -56,6 +57,7 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
   const initialHargaBeli = item ? (hadKemasan ? round(item.hargaBeli * storedIsi) : item.hargaBeli) : '';
 
   const [itemName, setItemName] = useState(item?.itemName ?? '');
+  const [kategori, setKategori] = useState(item?.kategori ?? '');
   const [useKemasan, setUseKemasan] = useState(hadKemasan);
   const [satuanKemasan, setSatuanKemasan] = useState(item?.satuanKemasan ?? '');
   const [isiPerSatuan, setIsiPerSatuan] = useState(hadKemasan ? String(storedIsi) : '');
@@ -117,22 +119,26 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
       const hargaBeliPerPiece = totalPiecesToSend > 0 ? grossLineTotal / totalPiecesToSend : hargaBeliNum;
       onSave(itemIndex, {
         itemName: itemName.trim(),
+        kategori,
         qty: totalPiecesToSend,
         hargaBeli: hargaBeliPerPiece,
         diskon: hasDiskon ? diskonNum : null,
         markupPercent: markupNum,
         satuanKemasan: satuanKemasan.trim(),
         isiPerSatuan: isiNum,
+        ocrChecked: true,
       });
     } else {
       onSave(itemIndex, {
         itemName: itemName.trim(),
+        kategori,
         qty: qtyNum,
         hargaBeli: hargaBeliNum,
         diskon: hasDiskon ? diskonNum : null,
         markupPercent: markupNum,
         satuanKemasan: '',
         isiPerSatuan: 1,
+        ocrChecked: true,
       });
     }
   };
@@ -152,6 +158,22 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
           onChange={(e) => setItemName(e.target.value)}
           style={fieldStyle}
         />
+      </div>
+
+      <div>
+        <p style={labelStyle}>Kategori Produk</p>
+        <select
+          value={kategori}
+          onChange={(e) => setKategori(e.target.value)}
+          style={fieldStyle}
+        >
+          <option value="">-- Pilih Kategori --</option>
+          {PRODUCT_CATEGORIES.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
       </div>
 
       <label
