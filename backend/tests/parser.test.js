@@ -2,9 +2,15 @@
 // Terhubung ke: services/regexParserService.js, models/schema.js, services/receiptValidation.js
 const {
   parseRawText,
+  parseStructuredLines,
   parseIndoNumber,
 } = require('../services/regexParserService');
-const { createItemSchema } = require('../models/schema');
+const {
+  PRODUCT_CATEGORIES,
+  createReceiptSchema,
+  createItemSchema,
+  createProductSchema,
+} = require('../models/schema');
 const { assertReceiptReadyToFinalize } = require('../services/receiptValidation');
 
 let pass = 0;
@@ -385,6 +391,153 @@ expectThrows(
   'belum lengkap'
 );
 expectNoThrow('semua item lengkap -> lolos', () => assertReceiptReadyToFinalize([itemLengkap]));
+
+console.log('\n[parseStructuredLines & format tambahan PaddleOCR]');
+let sr = parseStructuredLines([
+  { text: 'PD. SUMBER REJEKI', confidence: 0.96 },
+  { text: 'Tanggal: 19 Jan 2026', confidence: 0.94 },
+  { text: 'Indomie Goreng', confidence: 0.98 },
+  { text: '2x Rp10.000 Rp20.000', confidence: 0.84 },
+]);
+expect('supplier PD.', sr.supplierName, 'PD. SUMBER REJEKI');
+expect('tanggal nama bulan (19 Jan 2026)', sr.date, '2026-01-19');
+expect('jumlah item', sr.items.length, 1);
+expect('item#1 nama', sr.items[0]?.itemName, 'Indomie Goreng');
+expect('item#1 qty (2x tanpa spasi)', sr.items[0]?.quantity, 2);
+expect('item#1 harga beli', sr.items[0]?.hargaBeliSatuan, 10000);
+expect('item#1 ocrConfidence rata-rata 2 baris (98 & 84)', sr.items[0]?.ocrConfidence, 91);
+expect('ocrConfidenceAvg nota', sr.ocrConfidenceAvg, 91);
+
+sr = parseStructuredLines([
+  { text: 'TOKO MAKMUR', confidence: 0.95 },
+  { text: 'Tgl 22/10/25', confidence: 0.92 },
+  { text: 'Beras Ramos 5kg 1 PCS 65.000 65.000', confidence: 0.91 },
+]);
+expect('tanggal 2-digit tahun (22/10/25)', sr.date, '2025-10-22');
+expect('item#1 ocrConfidence', sr.items[0]?.ocrConfidence, 91);
+
+console.log('\n[Temuan 7 Screenshot PaddleOCR]');
+// 1. CV Mega Artha Semesta (tanpa spasi setelah CV., alamat ada TOKO RIDHA, baris harga 10PCSx9.350)
+sr = parseStructuredLines([
+  { text: 'TONG', confidence: 0.9 },
+  { text: 'CV.Mega Artha Semesta', confidence: 0.97 },
+  { text: 'Jl.JendA Yani No.62D Kota Bo', confidence: 0.95 },
+  { text: 'Date 19-01-2026', confidence: 0.96 },
+  { text: 'KIOS NADYA', confidence: 0.98 },
+  { text: 'Address SIALAN BELIMBING 4 PERUMAHAN SUK', confidence: 0.92 },
+  { text: 'ATANI DEKAT TOKO RIDHA', confidence: 0.93 },
+  { text: 'TONG TJI CELUP JASMINE TANPA AMPLOP', confidence: 0.96 },
+  { text: '10PCSx9.350 93.500', confidence: 0.97 },
+  { text: 'Total Di scount: 0', confidence: 0.95 },
+  { text: 'Total 93.500', confidence: 0.98 },
+]);
+expect('Mega Artha supplier (tanpa tertukar TOKO RIDHA)', sr.supplierName, 'CV. MEGA ARTHA SEMESTA');
+expect('Mega Artha jumlah item', sr.items.length, 1);
+expect('Mega Artha nama produk (bukan 10PCSx)', sr.items[0]?.itemName, 'TONG TJI CELUP JASMINE TANPA AMPLOP');
+expect('Mega Artha qty', sr.items[0]?.quantity, 10);
+expect('Mega Artha harga beli', sr.items[0]?.hargaBeliSatuan, 9350);
+
+// 2. PT Fastrata Buana (header gibberish EXP/**1IS**/eeeel + PASAAAASSSAANPA)
+sr = parseStructuredLines([
+  { text: 'EXP', confidence: 0.6 },
+  { text: '**1IS**', confidence: 0.55 },
+  { text: 'eeeel', confidence: 0.5 },
+  { text: 'FASTRATA BUANA PASAAAASSSAANPA', confidence: 0.85 },
+  { text: 'PUSAT JL.SuCi No.75RT.009/RW.04', confidence: 0.9 },
+  { text: 'AA - Tanggal 08-10-2025/11:00', confidence: 0.92 },
+  { text: 'SP MERAH 50X60 GR JW/PG/BT', confidence: 0.88 },
+  { text: '10 Bks 8.700 0 87.000', confidence: 0.84 },
+]);
+expect('Fastrata supplier (bukan EEEEL)', sr.supplierName, 'FASTRATA BUANA');
+expect('Fastrata tanggal', sr.date, '2025-10-08');
+expect('Fastrata jumlah item', sr.items.length, 1);
+
+// 3. PT Sinarmas (12.00% terbaca 12.008 + kemasan (480 24)X10G)
+sr = parseStructuredLines([
+  { text: 'PT. SINARMAS DISTRIBUSI NUSANTARA', confidence: 0.96 },
+  { text: 'TGL Faktur 11/08/2025', confidence: 0.95 },
+  { text: '64316118 BUAVITA GUAVA RL WD 24X245ML 178,275 0.0.8 59,425 7,131 12.008 52,294 2', confidence: 0.96 },
+  { text: 'SUNSILK SHP GLOSSYBLACK (480 24)X10G 175,744 0.1.0 24.333', confidence: 0.95 },
+]);
+expect('Sinarmas item#1 harga abaikan 12.008', sr.items[0]?.hargaBeliSatuan, 59425);
+expect('Sinarmas item#1 diskon', sr.items[0]?.diskon, 7131);
+expect('Sinarmas item#2 qty bukan 24 dari (480 24)X10G', sr.items[1]?.quantity, 1);
+
+// 4. PT Depok Distribusindo (P7 prefix + CASH/BARANG/TOTAAAANG)
+sr = parseStructuredLines([
+  { text: 'P7 DEPOK DISTRIBUSINDO RAYA', confidence: 0.88 },
+  { text: 'Tanggal: 16.01.2025', confidence: 0.92 },
+  { text: 'Rifan 158131577 CASH 16.01.2025', confidence: 0.96 },
+  { text: 'BARANG PCS 10 2.515 25.150', confidence: 0.98 },
+  { text: '10 PCS 61289 GIV HIJAB BAR SOAP TIK & ZAITUN KTK 72G 2.515 25.150', confidence: 0.9 },
+  { text: 'C3000 16.01. 16 TOTAAAANG', confidence: 0.64 },
+]);
+expect('Depok supplier normalisasi P7 -> PT', sr.supplierName, 'PT DEPOK DISTRIBUSINDO RAYA');
+expect('Depok item hanya 1 (Rifan/BARANG/TOTAAAANG ditolak)', sr.items.length, 1);
+expect('Depok item#1 nama', sr.items[0]?.itemName, 'GIV HIJAB BAR SOAP TIK & ZAITUN KTK 72G');
+
+// 5. Mitra Grosir (1PCSx19,500, PCS X Rp., dan OREO 36.8G ISI 3 BLUEBERRY)
+sr = parseStructuredLines([
+  { text: 'MITRA GROSIR', confidence: 0.95 },
+  { text: 'Tanggal: 21/07/2026', confidence: 0.94 },
+  { text: '004081 CHUPA CHUPS LOLIPOP', confidence: 0.92 },
+  { text: '1PCSx19,500 =Rp. 19,500', confidence: 0.88 },
+  { text: '006268 OREO 36.8G ISI 3 BLUEBERRY', confidence: 0.91 },
+  { text: 'PCS X Rp. 21.300', confidence: 0.85 },
+]);
+expect('Mitra Grosir supplier', sr.supplierName, 'MITRA GROSIR');
+expect('Mitra Grosir jumlah item', sr.items.length, 2);
+expect('Mitra Grosir item#1 nama (bukan PCS)', sr.items[0]?.itemName, 'CHUPA CHUPS LOLIPOP');
+expect('Mitra Grosir item#1 qty', sr.items[0]?.quantity, 1);
+expect('Mitra Grosir item#2 nama (bukan PCS X Rp.)', sr.items[1]?.itemName, 'OREO 36.8G ISI 3 BLUEBERRY');
+expect('Mitra Grosir item#2 qty bukan 36 dari 36.8G', sr.items[1]?.quantity, 1);
+expect('Mitra Grosir item#2 harga', sr.items[1]?.hargaBeliSatuan, 21300);
+
+console.log('\n[Schema Fase 1 — field baru]');
+expect('PRODUCT_CATEGORIES jumlah', PRODUCT_CATEGORIES.length, 12);
+const rSchema = createReceiptSchema({
+  userId: 'u1',
+  ocrEngine: 'PaddleOCR',
+  ocrConfidenceAvg: 91.5,
+  ocrRawText: 'test',
+  isSynthetic: false,
+});
+expect('receipt ocrEngine', rSchema.ocrEngine, 'PaddleOCR');
+expect('receipt ocrConfidenceAvg', rSchema.ocrConfidenceAvg, 91.5);
+expect('receipt isSynthetic default false', rSchema.isSynthetic, false);
+
+const itSchema = createItemSchema({
+  itemName: 'Indomie',
+  qty: 10,
+  hargaBeli: 2500,
+  markupPercent: 15,
+  kategori: 'Mi Instan',
+  ocrConfidence: 88.4,
+  ocrChecked: true,
+  marginDivalidasi: true,
+  sumberMargin: 'manual',
+});
+expect('item kategori', itSchema.kategori, 'Mi Instan');
+expect('item ocrConfidence', itSchema.ocrConfidence, 88.4);
+expect('item ocrChecked', itSchema.ocrChecked, true);
+expect('item marginDivalidasi', itSchema.marginDivalidasi, true);
+expect('item sumberMargin', itSchema.sumberMargin, 'manual');
+
+const pSchema = createProductSchema({
+  userId: 'u1',
+  itemName: 'Indomie',
+  hargaBeli: 2500,
+  hargaJual: 2875,
+  stok: 10,
+  kategori: 'Mi Instan',
+  satuanKemasan: 'Dus',
+  isiPerSatuan: 40,
+  lastSupplier: 'PT INDOFOOD',
+});
+expect('product kategori', pSchema.kategori, 'Mi Instan');
+expect('product satuanKemasan', pSchema.satuanKemasan, 'Dus');
+expect('product isiPerSatuan', pSchema.isiPerSatuan, 40);
+expect('product lastSupplier', pSchema.lastSupplier, 'PT INDOFOOD');
 
 console.log(`\n================ RINGKASAN: ${pass} lulus, ${fail} gagal ================`);
 process.exit(fail === 0 ? 0 : 1);
