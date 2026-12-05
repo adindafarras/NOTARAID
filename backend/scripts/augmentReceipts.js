@@ -255,6 +255,7 @@ async function main() {
       date,
       supplierName,
       status: 'Terverifikasi',
+      isSynthetic: true,
       items: rawItems,
       imageUrls: imageUrl ? [imageUrl] : [],
     });
