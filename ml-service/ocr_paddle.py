@@ -31,13 +31,13 @@ def get_paddle_engine():
     from paddleocr import PaddleOCR
 
     try:
-        # Kompatibel dengan PaddleOCR v3.x
+        # Kompatibel dengan PaddleOCR v3.x (use_textline_orientation=False agar cepat di CPU)
         _PADDLE_ENGINE = PaddleOCR(
             ocr_version="PP-OCRv4",
             lang="en",
             use_doc_orientation_classify=False,
             use_doc_unwarping=False,
-            use_textline_orientation=True,
+            use_textline_orientation=False,
             enable_mkldnn=False,
         )
     except Exception:
@@ -45,7 +45,7 @@ def get_paddle_engine():
         _PADDLE_ENGINE = PaddleOCR(
             ocr_version="PP-OCRv4",
             lang="en",
-            use_angle_cls=True,
+            use_angle_cls=False,
             enable_mkldnn=False,
         )
     return _PADDLE_ENGINE
@@ -59,11 +59,49 @@ def is_pdf_input(file_bytes: bytes, filename: str = "", mimetype: str = "") -> b
     return file_bytes[:4] == b"%PDF"
 
 
+def _render_pdf_page_to_bgr(page: Any, dpi: int = 160) -> np.ndarray:
+    """Render satu halaman PDF PyMuPDF menjadi array gambar BGR."""
+    pix = page.get_pixmap(dpi=dpi)
+    img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+    if pix.n == 4:
+        return cv2.cvtColor(img, cv2.COLOR_RGBA2BGR)
+    if pix.n == 3:
+        return cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
+    return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+
+
+def _encode_bgr_to_png_base64(bgr: np.ndarray) -> Optional[str]:
+    """Encode array gambar BGR menjadi string base64 PNG."""
+    ok, buf = cv2.imencode(".png", bgr)
+    if not ok:
+        return None
+    return base64.b64encode(buf.tobytes()).decode("ascii")
+
+
+def extract_digital_lines_from_pdf_page(page: Any) -> Optional[List[Dict[str, Any]]]:
+    """Ekstrak baris teks langsung jika halaman PDF memiliki lapisan teks digital (searchable PDF)."""
+    words = page.get_text("words") or []
+    valid_words = [w for w in words if len(w) >= 5 and str(w[4]).strip()]
+    total_chars = sum(len(str(w[4]).strip()) for w in valid_words)
+    if len(valid_words) < 5 or total_chars < 30:
+        return None
+
+    boxes: List[Dict[str, Any]] = []
+    for w in valid_words:
+        x0, y0, x1, y1, text = float(w[0]), float(w[1]), float(w[2]), float(w[3]), str(w[4]).strip()
+        boxes.append({
+            "box": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+            "text": text,
+            "confidence": 1.0,
+        })
+    return reconstruct_lines(boxes, y_tol_ratio=0.45)
+
+
 def load_pages_as_bgr(
     file_bytes: bytes,
     filename: str = "",
     mimetype: str = "",
-    dpi: int = 220,
+    dpi: int = 160,
     encode_png_base64: bool = False,
 ) -> Tuple[List[np.ndarray], List[str]]:
     """Konversi bytes gambar atau PDF multi-halaman menjadi list array BGR (+ opsional PNG base64)."""
@@ -71,34 +109,43 @@ def load_pages_as_bgr(
     pages_b64: List[str] = []
 
     if is_pdf_input(file_bytes, filename, mimetype):
-        doc = fitz.open(stream=file_bytes, filetype="pdf")
-        for page in doc:
-            pix = page.get_pixmap(dpi=dpi)
-            img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
-            if pix.n == 4:
-                bgr = cv2.cvtColor(img, cv2.COLOR_RGBA2BGR)
-            elif pix.n == 3:
-                bgr = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
-            else:
-                bgr = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
-            pages_bgr.append(bgr)
-            if encode_png_base64:
-                ok, buf = cv2.imencode(".png", bgr)
-                if ok:
-                    pages_b64.append(base64.b64encode(buf.tobytes()).decode("ascii"))
+        try:
+            doc = fitz.open(stream=file_bytes, filetype="pdf")
+        except Exception as exc:
+            raise ValueError("File PDF rusak atau tidak bisa dibaca. Coba unggah file yang lain.") from exc
+
+        try:
+            if doc.needs_pass:
+                raise ValueError("File PDF terkunci kata sandi. Buka kuncinya dulu sebelum diunggah.")
+            if len(doc) == 0:
+                raise ValueError("File PDF kosong dan tidak memiliki halaman.")
+
+            for page in doc:
+                bgr = _render_pdf_page_to_bgr(page, dpi=dpi)
+                pages_bgr.append(bgr)
+                if encode_png_base64:
+                    b64 = _encode_bgr_to_png_base64(bgr)
+                    if b64:
+                        pages_b64.append(b64)
+        finally:
+            doc.close()
         return pages_bgr, pages_b64
 
-    pil_img = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
+    try:
+        pil_img = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
+    except Exception as exc:
+        raise ValueError("File gambar rusak atau tidak bisa dibaca. Coba pilih foto yang lain.") from exc
+
     bgr = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
     pages_bgr.append(bgr)
     if encode_png_base64:
-        ok, buf = cv2.imencode(".png", bgr)
-        if ok:
-            pages_b64.append(base64.b64encode(buf.tobytes()).decode("ascii"))
+        b64 = _encode_bgr_to_png_base64(bgr)
+        if b64:
+            pages_b64.append(b64)
     return pages_bgr, pages_b64
 
 
-def extract_boxes_from_paddle(bgr_img: np.ndarray, engine: Any = None, max_side: int = 1600) -> List[Dict[str, Any]]:
+def extract_boxes_from_paddle(bgr_img: np.ndarray, engine: Any = None, max_side: int = 1280) -> List[Dict[str, Any]]:
     """Jalankan PaddleOCR pada 1 halaman dan normalisasi hasil ke [{box, text, confidence}]."""
     paddle_engine = engine if engine is not None else get_paddle_engine()
     h, w = bgr_img.shape[:2]
@@ -113,7 +160,7 @@ def extract_boxes_from_paddle(bgr_img: np.ndarray, engine: Any = None, max_side:
     if hasattr(paddle_engine, "predict"):
         res = paddle_engine.predict(proc_img)
     else:
-        res = paddle_engine.ocr(proc_img, cls=True)
+        res = paddle_engine.ocr(proc_img, cls=False)
 
     inv_scale = 1.0 / scale
     items: List[Dict[str, Any]] = []
@@ -223,20 +270,66 @@ def reconstruct_lines(boxes: List[Dict[str, Any]], y_tol_ratio: float = 0.55) ->
 
 
 def process_document(file_bytes: bytes, filename: str = "", mimetype: str = "") -> Dict[str, Any]:
-    """Pipeline lengkap OCR untuk gambar maupun PDF multi-halaman."""
+    """Pipeline Hybrid PDF (teks digital langsung + fallback PaddleOCR untuk halaman scan) serta gambar."""
     t0 = time.perf_counter()
     pdf_mode = is_pdf_input(file_bytes, filename, mimetype)
-    pages_bgr, page_images_b64 = load_pages_as_bgr(
-        file_bytes,
-        filename=filename,
-        mimetype=mimetype,
-        encode_png_base64=pdf_mode,
-    )
-
     all_lines: List[Dict[str, Any]] = []
-    for page_bgr in pages_bgr:
-        boxes = extract_boxes_from_paddle(page_bgr)
-        all_lines.extend(reconstruct_lines(boxes))
+    page_images_b64: List[str] = []
+    page_count = 0
+    engine_name = "PaddleOCR"
+
+    if pdf_mode:
+        try:
+            doc = fitz.open(stream=file_bytes, filetype="pdf")
+        except Exception as exc:
+            raise ValueError("File PDF rusak atau tidak bisa dibaca. Coba unggah file yang lain.") from exc
+
+        digital_pages = 0
+        ocr_pages = 0
+        try:
+            if doc.needs_pass:
+                raise ValueError("File PDF terkunci kata sandi. Buka kuncinya dulu sebelum diunggah.")
+            page_count = len(doc)
+            if page_count == 0:
+                raise ValueError("File PDF kosong dan tidak memiliki halaman.")
+
+            for page in doc:
+                digital_lines = extract_digital_lines_from_pdf_page(page)
+                if digital_lines is not None:
+                    all_lines.extend(digital_lines)
+                    digital_pages += 1
+                    preview_bgr = _render_pdf_page_to_bgr(page, dpi=150)
+                    b64 = _encode_bgr_to_png_base64(preview_bgr)
+                    if b64:
+                        page_images_b64.append(b64)
+                else:
+                    page_bgr = _render_pdf_page_to_bgr(page, dpi=160)
+                    b64 = _encode_bgr_to_png_base64(page_bgr)
+                    if b64:
+                        page_images_b64.append(b64)
+                    boxes = extract_boxes_from_paddle(page_bgr)
+                    all_lines.extend(reconstruct_lines(boxes))
+                    ocr_pages += 1
+        finally:
+            doc.close()
+
+        if digital_pages > 0 and ocr_pages == 0:
+            engine_name = "PDF Digital"
+        elif digital_pages > 0 and ocr_pages > 0:
+            engine_name = "Hybrid (PDF Digital + PaddleOCR)"
+        else:
+            engine_name = "PaddleOCR"
+    else:
+        pages_bgr, page_images_b64 = load_pages_as_bgr(
+            file_bytes,
+            filename=filename,
+            mimetype=mimetype,
+            encode_png_base64=False,
+        )
+        page_count = len(pages_bgr)
+        for page_bgr in pages_bgr:
+            boxes = extract_boxes_from_paddle(page_bgr)
+            all_lines.extend(reconstruct_lines(boxes))
 
     elapsed = round(time.perf_counter() - t0, 3)
     raw_text = "\n".join(line["text"] for line in all_lines)
@@ -248,8 +341,8 @@ def process_document(file_bytes: bytes, filename: str = "", mimetype: str = "") 
 
     return {
         "success": True,
-        "engine": "PaddleOCR",
-        "pageCount": len(pages_bgr),
+        "engine": engine_name,
+        "pageCount": page_count,
         "lines": all_lines,
         "rawText": raw_text,
         "ocrConfidenceAvg": avg_conf,

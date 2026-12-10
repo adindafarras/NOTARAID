@@ -15,10 +15,62 @@
   .dp-page { padding: 20px 16px; }
 }
 
-/* ===== Search bar ===== */
+/* ===== Toolbar: Search bar + Filter Kategori ===== */
+.dp-toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+}
+
 .dp-search-wrapper {
   position: relative;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
+}
+
+.dp-filter-select {
+  width: 240px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .dp-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dp-filter-select {
+    width: 100%;
+  }
+}
+
+.dp-filter-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: #6E6E6E;
+  margin-top: -8px;
+}
+
+.dp-reset-filter-btn {
+  background: #FFF0F3;
+  border: 1px solid #F7D6DD;
+  color: #8A3B4F;
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 150ms ease-in-out, border-color 150ms ease-in-out;
+}
+
+.dp-reset-filter-btn:hover {
+  background: #FFE0E6;
+  border-color: #F3B4C5;
 }
 
 .dp-search-icon {
@@ -84,46 +136,72 @@
 
 .dp-table th:nth-child(1),
 .dp-table td:nth-child(1) {
-  width: 38%;
+  width: 30%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .dp-table th:nth-child(2),
 .dp-table td:nth-child(2) {
-  width: 20%;
+  width: 18%;
 }
 
 .dp-table th:nth-child(3),
 .dp-table td:nth-child(3) {
-  width: 20%;
+  width: 15%;
 }
 
 .dp-table th:nth-child(4),
 .dp-table td:nth-child(4) {
+  width: 15%;
+}
+
+.dp-table th:nth-child(5),
+.dp-table td:nth-child(5) {
   width: 12%;
 }
 
-.dp-table th:nth-child(5),
-.dp-table td:nth-child(5) {
+.dp-table th:nth-child(6),
+.dp-table td:nth-child(6) {
   width: 10%;
 }
 
-/* Nama Produk tetap rata kiri (teks) — Harga Beli/Harga Jual rata kanan
-   (angka lebih enak dibandingkan saat sejajar di kanan), Stok & Aksi
-   ditengahkan, supaya kolom tidak terasa numpuk ke kiri semua. */
-.dp-table th:nth-child(2),
-.dp-table td:nth-child(2),
+/* Nama Produk & Kategori rata kiri; Harga Beli/Harga Jual rata kanan;
+   Stok & Aksi ditengahkan. */
 .dp-table th:nth-child(3),
-.dp-table td:nth-child(3) {
+.dp-table td:nth-child(3),
+.dp-table th:nth-child(4),
+.dp-table td:nth-child(4) {
   text-align: right;
 }
 
-.dp-table th:nth-child(4),
-.dp-table td:nth-child(4),
 .dp-table th:nth-child(5),
-.dp-table td:nth-child(5) {
+.dp-table td:nth-child(5),
+.dp-table th:nth-child(6),
+.dp-table td:nth-child(6) {
   text-align: center;
+}
+
+.dp-category-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #FFF0F3;
+  color: #8A3B4F;
+  border: 1px solid #F7D6DD;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.dp-category-badge--muted {
+  background: #F4F4F5;
+  color: #6E6E73;
+  border-color: #E4E4E7;
 }
 
 .dp-row {

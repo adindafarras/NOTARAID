@@ -4,7 +4,9 @@ import Card from '../../components/Card';
 import fileIcon from '../../assets/file.svg';
 import xIcon from '../../assets/x.svg';
 
-const ACCEPTED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];
+const ACCEPTED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf', 'application/x-pdf'];
+const ACCEPTED_EXT_REGEX = /\.(jpe?g|png|pdf)$/i;
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
 export default function UploadCard({ onFileSelected, onClose, onInvalidFile }) {
   const inputRef = useRef(null);
@@ -12,9 +14,26 @@ export default function UploadCard({ onFileSelected, onClose, onInvalidFile }) {
 
   const validateAndSelect = (file) => {
     if (!file) return;
-    const isPdfByExt = file.name?.toLowerCase().endsWith('.pdf');
-    if (!ACCEPTED_TYPES.includes(file.type) && !isPdfByExt) {
-      onInvalidFile('Format file tidak didukung. Gunakan JPG, JPEG, PNG, atau PDF.');
+    if (file.size === 0) {
+      onInvalidFile(
+        'File yang dipilih kosong. Silakan pilih file nota yang lain.',
+        'File Nota Tidak Bisa Dibaca'
+      );
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      onInvalidFile(
+        'Ukuran file maksimal 10 MB. Coba perkecil ukuran file atau foto ulang nota.',
+        'Ukuran File Terlalu Besar'
+      );
+      return;
+    }
+    const hasAcceptedExt = ACCEPTED_EXT_REGEX.test(file.name || '');
+    if (!ACCEPTED_TYPES.includes(file.type) && !hasAcceptedExt) {
+      onInvalidFile(
+        'Gunakan file foto (JPG, PNG) atau dokumen PDF.',
+        'Format File Tidak Didukung'
+      );
       return;
     }
     onFileSelected(file);
@@ -85,7 +104,10 @@ export default function UploadCard({ onFileSelected, onClose, onInvalidFile }) {
             type="file"
             accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
             style={{ display: 'none' }}
-            onChange={(e) => validateAndSelect(e.target.files?.[0])}
+            onChange={(e) => {
+              validateAndSelect(e.target.files?.[0]);
+              e.target.value = '';
+            }}
           />
         </div>
       </Card>

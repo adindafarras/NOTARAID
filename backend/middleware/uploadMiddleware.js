@@ -4,11 +4,20 @@ const multer = require('multer');
 const storage = multer.memoryStorage(); // simpan di buffer memori, bukan disk
 
 const fileFilter = (req, file, cb) => {
-  const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];
-  if (allowedTypes.includes(file.mimetype)) {
+  const allowedTypes = [
+    'image/jpeg',
+    'image/jpg',
+    'image/png',
+    'application/pdf',
+    'application/x-pdf',
+  ];
+  const hasAllowedExt = /\.(jpe?g|png|pdf)$/i.test(file.originalname || '');
+  const isGenericMime = !file.mimetype || file.mimetype === 'application/octet-stream';
+
+  if (allowedTypes.includes(file.mimetype) || (isGenericMime && hasAllowedExt)) {
     cb(null, true);
   } else {
-    cb(new Error('Format file tidak didukung. Gunakan JPG, JPEG, PNG, atau PDF.'), false);
+    cb(new Error('Gunakan file foto (JPG, PNG) atau dokumen PDF.'), false);
   }
 };
 

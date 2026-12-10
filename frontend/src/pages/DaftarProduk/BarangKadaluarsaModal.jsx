@@ -1,6 +1,7 @@
 // Modal input laporan barang kadaluarsa (qty+tanggal) dari halaman Daftar Produk. Terhubung ke: components/Modal/Modal.jsx
 import { useState } from 'react';
 import Modal from '../../components/Modal/Modal';
+import { sanitizeIntegerInput } from '../../utils/indoNumber';
 
 function todayISO() {
   return new Date().toISOString().split('T')[0];
@@ -33,13 +34,18 @@ export default function BarangKadaluarsaModal({ product, onClose, onConfirm, isS
           <div className="modal-field">
             <label>Masukkan Jumlah Barang yang Kadaluarsa</label>
             <input
-              type="number"
-              min="1"
-              max={product.stok}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="cth. 5"
+              className={quantity !== '' && (qtyNumber < 1 || qtyNumber > (product.stok ?? 0)) ? 'modal-field-input--error' : ''}
               autoFocus
               value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
+              onChange={(e) => setQuantity(sanitizeIntegerInput(e.target.value, 5))}
             />
+            {quantity !== '' && qtyNumber < 1 && (
+              <span className="modal-field-error">Jumlah minimal 1 unit.</span>
+            )}
             {quantity !== '' && qtyNumber > (product.stok ?? 0) && (
               <span className="modal-field-error">Jumlah melebihi stok tersedia.</span>
             )}

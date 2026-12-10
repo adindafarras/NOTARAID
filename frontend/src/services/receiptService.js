@@ -6,6 +6,7 @@ export async function runOcr(file) {
   formData.append('image', file);
   const res = await api.post('/ocr', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 130000,
   });
   return res.data;
 }

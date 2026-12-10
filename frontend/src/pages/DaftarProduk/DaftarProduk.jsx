@@ -9,6 +9,8 @@ import searchIcon from '../../assets/search.svg';
 import EditProdukModal from './EditProdukModal';
 import BarangKadaluarsaModal from './BarangKadaluarsaModal';
 import ProductActionsMenu from './ProductActionsMenu';
+import CategorySelect from '../../components/CategorySelect/CategorySelect';
+import { PRODUCT_CATEGORIES } from '../../utils/categories';
 import { getAllProducts, upsertProduct, deleteProduct, reportExpiredProduct } from '../../services/productService';
 import { onDataChanged } from '../../services/liveSync';
 import './DaftarProduk.css';
@@ -31,6 +33,7 @@ export default function DaftarProduk() {
   const [products, setProducts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [toast, setToast] = useState(null);
   const [activeMenuId, setActiveMenuId] = useState(null);
   const [menuAnchor, setMenuAnchor] = useState(null);
@@ -74,9 +77,22 @@ export default function DaftarProduk() {
     return onDataChanged(loadProducts);
   }, []);
 
-  const filtered = products.filter((p) =>
-    p.itemName?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filterOptions = [
+    { value: 'ALL', label: 'Semua Kategori' },
+    ...PRODUCT_CATEGORIES.map((cat) => ({ value: cat, label: cat })),
+    { value: 'UNCATEGORIZED', label: 'Belum Dikategori' },
+  ];
+
+  const filtered = products.filter((p) => {
+    const matchesSearch = p.itemName?.toLowerCase().includes(search.toLowerCase());
+    if (!matchesSearch) return false;
+    if (selectedCategory === 'ALL') return true;
+    const cat = p.kategori?.trim() || '';
+    if (selectedCategory === 'UNCATEGORIZED') return cat === '';
+    return cat === selectedCategory;
+  });
+
+  const hasActiveFilter = search.trim() !== '' || selectedCategory !== 'ALL';
 
   const handleSaveEdit = async (productId, payload) => {
     setIsSavingEdit(true);
@@ -131,16 +147,45 @@ export default function DaftarProduk() {
     <div className="dp-page">
       <h1 style={{ fontSize: '32px', fontWeight: 700, margin: '0 0 16px' }}>Daftar Produk</h1>
 
-      <div className="dp-search-wrapper">
-        <img src={searchIcon} alt="" className="dp-search-icon" />
-        <input
-          type="text"
-          className="dp-search-input"
-          placeholder="Cari Produk"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+      <div className="dp-toolbar">
+        <div className="dp-search-wrapper">
+          <img src={searchIcon} alt="" className="dp-search-icon" />
+          <input
+            type="text"
+            className="dp-search-input"
+            placeholder="Cari Produk"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div className="dp-filter-select">
+          <CategorySelect
+            value={selectedCategory}
+            onChange={setSelectedCategory}
+            options={filterOptions}
+            variant="filter"
+            ariaLabel="Filter kategori produk"
+          />
+        </div>
       </div>
+
+      {hasActiveFilter && !isLoading && (
+        <div className="dp-filter-summary">
+          <span>
+            Menampilkan <strong>{filtered.length}</strong> dari <strong>{products.length}</strong> produk
+          </span>
+          <button
+            type="button"
+            className="dp-reset-filter-btn"
+            onClick={() => {
+              setSearch('');
+              setSelectedCategory('ALL');
+            }}
+          >
+            Reset Filter
+          </button>
+        </div>
+      )}
 
       {isLoading && <LoadingOverlay message="Memuat produk..." />}
 
@@ -151,6 +196,7 @@ export default function DaftarProduk() {
               <thead>
                 <tr>
                   <th>Nama Produk</th>
+                  <th>Kategori</th>
                   <th>Harga Beli</th>
                   <th>Harga Jual</th>
                   <th>Stok</th>
@@ -160,46 +206,52 @@ export default function DaftarProduk() {
               <tbody>
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="dp-empty">
-                      {products.length === 0 ? 'Belum ada produk. Verifikasi nota untuk menambah produk.' : 'Produk tidak ditemukan.'}
+                    <td colSpan={6} className="dp-empty">
+                      {products.length === 0
+                        ? 'Belum ada produk. Verifikasi nota untuk menambah produk.'
+                        : 'Tidak ada produk yang cocok dengan pencarian atau kategori.'}
                     </td>
                   </tr>
                 )}
-                {filtered.map((p) => (
-                  <tr key={p.id} className="dp-row">
-                    <td>
-                      <div>{p.itemName}</div>
-                      <div style={{ fontSize: '11px', color: '#8A8A8A', marginTop: '2px' }}>
-                        {p.kategori || 'Belum dikategori'}
-                      </div>
-                    </td>
-                    <td>{formatRupiah(p.hargaBeli)}</td>
-                    <td>{formatRupiah(p.hargaJual)}</td>
-                    <td>{p.stok}</td>
-                    <td className="dp-action-cell">
-                      <button
-                        type="button"
-                        className="dp-action-btn"
-                        onClick={(e) => {
-                          setActiveMenuId(p.id);
-                          setMenuAnchor(e.currentTarget);
-                        }}
-                        aria-label={`Aksi produk ${p.itemName}`}
-                      >
-                        <img src={aksiIcon} alt="" />
-                      </button>
-                      {activeMenuId === p.id && (
-                        <ProductActionsMenu
-                          product={p}
-                          anchorEl={menuAnchor}
-                          onClose={() => setActiveMenuId(null)}
-                          onEdit={setEditingProduct}
-                          onKadaluarsa={setExpiredProduct}
-                        />
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {filtered.map((p) => {
+                  const categoryLabel = p.kategori?.trim() || 'Belum dikategori';
+                  const isMutedCategory = !p.kategori?.trim() || categoryLabel === 'Lainnya';
+                  return (
+                    <tr key={p.id} className="dp-row">
+                      <td title={p.itemName}>{p.itemName}</td>
+                      <td>
+                        <span className={`dp-category-badge ${isMutedCategory ? 'dp-category-badge--muted' : ''}`}>
+                          {categoryLabel}
+                        </span>
+                      </td>
+                      <td>{formatRupiah(p.hargaBeli)}</td>
+                      <td>{formatRupiah(p.hargaJual)}</td>
+                      <td>{p.stok}</td>
+                      <td className="dp-action-cell">
+                        <button
+                          type="button"
+                          className="dp-action-btn"
+                          onClick={(e) => {
+                            setActiveMenuId(p.id);
+                            setMenuAnchor(e.currentTarget);
+                          }}
+                          aria-label={`Aksi produk ${p.itemName}`}
+                        >
+                          <img src={aksiIcon} alt="" />
+                        </button>
+                        {activeMenuId === p.id && (
+                          <ProductActionsMenu
+                            product={p}
+                            anchorEl={menuAnchor}
+                            onClose={() => setActiveMenuId(null)}
+                            onEdit={setEditingProduct}
+                            onKadaluarsa={setExpiredProduct}
+                          />
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -207,56 +259,64 @@ export default function DaftarProduk() {
 
         {!isLoading && isMobile && filtered.length === 0 && (
           <div className="dp-empty">
-            {products.length === 0 ? 'Belum ada produk. Verifikasi nota untuk menambah produk.' : 'Produk tidak ditemukan.'}
+            {products.length === 0
+              ? 'Belum ada produk. Verifikasi nota untuk menambah produk.'
+              : 'Tidak ada produk yang cocok dengan pencarian atau kategori.'}
           </div>
         )}
 
         {!isLoading && isMobile && filtered.length > 0 && (
           <div className="dp-card-list">
-            {filtered.map((p) => (
-              <div key={p.id} className="dp-product-card">
-                <div className="dp-product-card-header">
-                  <div>
-                    <strong>{p.itemName}</strong>
-                    <div style={{ fontSize: '11px', color: '#8A8A8A', marginTop: '2px' }}>
-                      {p.kategori || 'Belum dikategori'}
+            {filtered.map((p) => {
+              const categoryLabel = p.kategori?.trim() || 'Belum dikategori';
+              const isMutedCategory = !p.kategori?.trim() || categoryLabel === 'Lainnya';
+              return (
+                <div key={p.id} className="dp-product-card">
+                  <div className="dp-product-card-header">
+                    <div>
+                      <strong>{p.itemName}</strong>
+                      <div style={{ marginTop: '4px' }}>
+                        <span className={`dp-category-badge ${isMutedCategory ? 'dp-category-badge--muted' : ''}`}>
+                          {categoryLabel}
+                        </span>
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      className="dp-action-btn"
+                      onClick={(e) => {
+                        setActiveMenuId(p.id);
+                        setMenuAnchor(e.currentTarget);
+                      }}
+                      aria-label={`Aksi produk ${p.itemName}`}
+                    >
+                      <img src={aksiIcon} alt="" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="dp-action-btn"
-                    onClick={(e) => {
-                      setActiveMenuId(p.id);
-                      setMenuAnchor(e.currentTarget);
-                    }}
-                    aria-label={`Aksi produk ${p.itemName}`}
-                  >
-                    <img src={aksiIcon} alt="" />
-                  </button>
+                  <div className="dp-product-card-row">
+                    <span>Harga Beli</span>
+                    <span>{formatRupiah(p.hargaBeli)}</span>
+                  </div>
+                  <div className="dp-product-card-row">
+                    <span>Harga Jual</span>
+                    <span>{formatRupiah(p.hargaJual)}</span>
+                  </div>
+                  <div className="dp-product-card-row">
+                    <span>Stok</span>
+                    <span>{p.stok}</span>
+                  </div>
+                  {activeMenuId === p.id && (
+                    <ProductActionsMenu
+                      product={p}
+                      anchorEl={menuAnchor}
+                      onClose={() => setActiveMenuId(null)}
+                      onEdit={setEditingProduct}
+                      onKadaluarsa={setExpiredProduct}
+                    />
+                  )}
                 </div>
-                <div className="dp-product-card-row">
-                  <span>Harga Beli</span>
-                  <span>{formatRupiah(p.hargaBeli)}</span>
-                </div>
-                <div className="dp-product-card-row">
-                  <span>Harga Jual</span>
-                  <span>{formatRupiah(p.hargaJual)}</span>
-                </div>
-                <div className="dp-product-card-row">
-                  <span>Stok</span>
-                  <span>{p.stok}</span>
-                </div>
-                {activeMenuId === p.id && (
-                  <ProductActionsMenu
-                    product={p}
-                    anchorEl={menuAnchor}
-                    onClose={() => setActiveMenuId(null)}
-                    onEdit={setEditingProduct}
-                    onKadaluarsa={setExpiredProduct}
-                  />
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Card>

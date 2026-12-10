@@ -15,6 +15,7 @@ import ReceiptInfoPanel from './ReceiptInfoPanel';
 import EditItemModal from './EditItemModal';
 import EditReceiptInfoModal from './EditReceiptInfoModal';
 import OcrQualityBanner from './OcrQualityBanner';
+import { buildUploadErrorToast } from '../../utils/uploadError';
 import {
   runOcr,
   createReceipt,
@@ -99,8 +100,8 @@ export default function ScanNota() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeletingReceipt, setIsDeletingReceipt] = useState(false);
 
-  const showToast = useCallback((type, message) => {
-    setToast({ type, message });
+  const showToast = useCallback((type, message, extra = {}) => {
+    setToast({ type, message, ...extra });
   }, []);
 
   // Mode edit (dari Audit History/Dashboard): load nota lewat :id, skip alur upload/OCR, langsung ke Verifikasi.
@@ -140,6 +141,7 @@ export default function ScanNota() {
   }, []);
 
   const processImage = useCallback(async (file) => {
+    setToast(null);
     const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf');
     if (!isPdf) {
       const previewUrl = URL.createObjectURL(file);
@@ -155,7 +157,7 @@ export default function ScanNota() {
       const ocrRes = await runOcr(file);
 
       if (!ocrRes.success) {
-        showToast('error', ocrRes.message || 'Gagal memproses nota. Silakan coba lagi.');
+        setToast(buildUploadErrorToast({ ocrRes, isPdf }));
         setViewMode('upload');
         return;
       }
@@ -210,7 +212,8 @@ export default function ScanNota() {
         showToast('success', `Draft tersimpan, ${detectedItems.length} item berhasil terbaca. Periksa & centang tiap item sebelum finalisasi.`);
       }
     } catch (err) {
-      showToast('error', err.response?.data?.message || 'Gagal terhubung ke server. Silakan coba lagi.');
+      console.error('[ScanNota] Gagal upload/OCR:', err);
+      setToast(buildUploadErrorToast({ err, isPdf }));
       setViewMode('upload');
     } finally {
       setIsProcessing(false);
@@ -220,6 +223,7 @@ export default function ScanNota() {
   // Foto/PDF halaman ke-2 dst. dari nota yang sama: OCR ulang, halaman ditambahkan ke imageUrls, item hasil bacaan
   // digabung ke items yang sudah ada (form Verifikasi tetap satu — bukan wizard per-halaman terpisah).
   const processAdditionalPage = useCallback(async (file) => {
+    setToast(null);
     const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf');
     if (!isPdf) {
       const previewUrl = URL.createObjectURL(file);
@@ -233,7 +237,7 @@ export default function ScanNota() {
       const ocrRes = await runOcr(file);
 
       if (!ocrRes.success) {
-        showToast('error', ocrRes.message || 'Gagal memproses halaman tambahan. Silakan coba lagi.');
+        setToast(buildUploadErrorToast({ ocrRes, isPdf }));
         return;
       }
 
@@ -282,7 +286,8 @@ export default function ScanNota() {
         showToast('success', `Halaman tambahan tersimpan, ${detectedItems.length} item baru berhasil ditambahkan.`);
       }
     } catch (err) {
-      showToast('error', err.response?.data?.message || 'Gagal memproses halaman tambahan. Silakan coba lagi.');
+      console.error('[ScanNota] Gagal upload/OCR halaman tambahan:', err);
+      setToast(buildUploadErrorToast({ err, isPdf }));
     } finally {
       setIsProcessing(false);
       setIsAddingPage(false);
@@ -322,7 +327,8 @@ export default function ScanNota() {
       setViewMode('start');
     }
   };
-  const handleInvalidFile = (message) => showToast('error', message);
+  const handleInvalidFile = (message, title = 'File Nota Tidak Bisa Dibaca') =>
+    showToast('error', message, { title, persistent: true });
 
   // items = array embedded; identitas baris = posisi index. index null saat "+ Tambah Item".
   const handleEditItem = (item, index) => setEditingItem({ item, index });
@@ -376,6 +382,10 @@ export default function ScanNota() {
   const handleSaveGlobalMargin = async () => {
     const markupPercent = Number(globalMarginInput);
     if (globalMarginInput === '' || Number.isNaN(markupPercent)) return;
+    if (markupPercent < 0 || markupPercent > 100) {
+      showToast('error', 'Margin harus antara 0% – 100%.', { persistent: true });
+      return;
+    }
 
     setIsSavingGlobalMargin(true);
     try {
