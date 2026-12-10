@@ -10,7 +10,8 @@ const handleOCR = async (req, res) => {
     if (!req.file) {
       return res.status(400).json({
         success: false,
-        message: "Mohon lampirkan file nota (JPG, PNG, atau PDF)!",
+        errorCategory: 'FILE',
+        message: "Pilih file foto (JPG, PNG) atau dokumen PDF terlebih dahulu.",
       });
     }
 
@@ -43,11 +44,13 @@ const handleOCR = async (req, res) => {
     const imageUrl = imageUrls[0] || null;
 
     if (!ocrResult.success) {
+      if (ocrResult.errorDetail) {
+        console.warn('[ocrController] Gagal OCR:', ocrResult.errorDetail);
+      }
       return res.status(200).json({
         success: false,
-        message:
-          "Gagal memproses dokumen (Sistem OCR Error). Dialihkan ke mode input manual. Detail: " +
-          (ocrResult.error || 'Unknown error'),
+        errorCategory: ocrResult.errorCategory || 'SERVER',
+        message: ocrResult.error || 'Terjadi kendala saat memproses nota. Silakan coba unggah kembali.',
         parsedData: getEmptyParsedData(),
         imageUrl,
         imageUrls,
@@ -87,9 +90,16 @@ const handleOCR = async (req, res) => {
       ocrConfidenceAvg,
     });
   } catch (error) {
+    console.error('[ocrController] Error:', error);
+    const isNetwork =
+      ['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'ECONNRESET'].includes(error.code) ||
+      /network|timeout|socket|fetch failed/i.test(error.message || '');
     return res.status(500).json({
       success: false,
-      message: "Terjadi kesalahan internal server pada Controller OCR: " + error.message,
+      errorCategory: isNetwork ? 'NETWORK' : 'SERVER',
+      message: isNetwork
+        ? 'Gagal terhubung saat mengunggah nota. Periksa koneksi internet Anda lalu coba lagi.'
+        : 'Terjadi kendala saat memproses nota. Silakan coba unggah kembali.',
     });
   }
 };

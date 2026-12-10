@@ -48,14 +48,19 @@ async function extractTextFromImage(imageBuffer) {
       pageImagesBase64: [],
     };
   } catch (error) {
+    const isFileDecodeError = /format|corrupt|invalid|decode|unsupported|image|png|jpeg|jpg/i.test(error.message || '');
     return {
       success: false,
       engine: 'Tesseract (Fallback)',
+      errorCategory: isFileDecodeError ? 'FILE' : 'SERVER',
       rawText: '',
       lines: null,
       ocrConfidenceAvg: null,
       pageImagesBase64: [],
-      error: error.message,
+      error: isFileDecodeError
+        ? 'File gambar rusak atau tidak bisa dibaca. Coba pilih foto yang lain.'
+        : 'Terjadi kendala saat membaca foto nota. Silakan coba unggah kembali.',
+      errorDetail: error.message,
     };
   }
 }
@@ -76,8 +81,28 @@ async function callPaddleOcrService(buffer, { filename = 'nota.jpg', mimetype = 
     });
 
     if (!response.ok) {
-      const errText = await response.text().catch(() => '');
-      throw new Error(`HTTP ${response.status} dari ml-service: ${errText.slice(0, 200)}`);
+      const rawBody = await response.text().catch(() => '');
+      let detail = rawBody.slice(0, 200);
+      try {
+        const parsed = JSON.parse(rawBody);
+        if (parsed?.detail) {
+          detail = String(parsed.detail);
+        }
+      } catch {
+        // biarkan fallback rawBody bila bukan JSON
+      }
+
+      if (response.status >= 400 && response.status < 500) {
+        const fileErr = new Error(detail || 'File nota tidak bisa dibaca. Coba pilih file yang lain.');
+        fileErr.errorCategory = 'FILE';
+        fileErr.errorDetail = null;
+        throw fileErr;
+      }
+
+      const serverErr = new Error('Terjadi kendala saat membaca nota. Silakan coba unggah kembali.');
+      serverErr.errorCategory = 'SERVER';
+      serverErr.errorDetail = detail || `HTTP ${response.status}`;
+      throw serverErr;
     }
 
     const data = await response.json();
@@ -89,6 +114,24 @@ async function callPaddleOcrService(buffer, { filename = 'nota.jpg', mimetype = 
       ocrConfidenceAvg: data.ocrConfidenceAvg ?? null,
       pageImagesBase64: Array.isArray(data.pageImagesBase64) ? data.pageImagesBase64 : [],
     };
+  } catch (err) {
+    if (err?.errorCategory) {
+      throw err;
+    }
+    if (err?.name === 'AbortError') {
+      const timeoutErr = new Error(
+        'Pembacaan nota memakan waktu terlalu lama. Periksa jaringan atau coba unggah halaman lebih sedikit.'
+      );
+      timeoutErr.errorCategory = 'TIMEOUT';
+      timeoutErr.errorDetail = `Timeout melebihi ${Math.round(ML_TIMEOUT_MS / 1000)} detik.`;
+      throw timeoutErr;
+    }
+    const networkErr = new Error(
+      'Gagal terhubung untuk membaca nota. Periksa koneksi internet Anda lalu coba lagi sebentar lagi.'
+    );
+    networkErr.errorCategory = 'NETWORK';
+    networkErr.errorDetail = err?.cause?.code || err?.message || null;
+    throw networkErr;
   } finally {
     clearTimeout(timer);
   }
@@ -106,11 +149,26 @@ async function extractTextFromDocument(buffer, { filename = 'nota.jpg', mimetype
       return {
         success: false,
         engine: 'PaddleOCR',
+        errorCategory: err.errorCategory || 'SERVER',
         rawText: '',
         lines: null,
         ocrConfidenceAvg: null,
         pageImagesBase64: [],
-        error: `Layanan PaddleOCR (ml-service) tidak terjangkau untuk memproses PDF: ${err.message}`,
+        error: err.message,
+        errorDetail: err.errorDetail || null,
+      };
+    }
+    if (err.errorCategory === 'FILE') {
+      return {
+        success: false,
+        engine: 'PaddleOCR',
+        errorCategory: 'FILE',
+        rawText: '',
+        lines: null,
+        ocrConfidenceAvg: null,
+        pageImagesBase64: [],
+        error: err.message,
+        errorDetail: err.errorDetail || null,
       };
     }
     return extractTextFromImage(buffer);

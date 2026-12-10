@@ -11,10 +11,11 @@ const uploadMiddleware = (req, res, next) => {
   upload.single('image')(req, res, (err) => {
     if (err) {
       const message = err.code === 'LIMIT_FILE_SIZE'
-        ? 'Ukuran file terlalu besar, maksimal 10 MB'
-        : err.message;
+        ? 'Ukuran file maksimal 10 MB. Coba perkecil ukuran file atau foto ulang nota.'
+        : (err.message || 'File nota tidak bisa dibaca. Coba pilih file yang lain.');
       return res.status(400).json({
         success: false,
+        errorCategory: 'FILE',
         message,
       });
     }
