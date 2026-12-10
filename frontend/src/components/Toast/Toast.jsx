@@ -1,21 +1,32 @@
-// Toast notifikasi tunggal, dikontrol dari state parent: { message, type } | null.
+// Toast notifikasi tunggal, dikontrol dari state parent: { message, type, title?, detail?, persistent? } | null.
 import { useEffect } from 'react';
 import './Toast.css';
 
 export default function Toast({ toast, onClose, duration = 2500 }) {
-  // Auto-tutup setelah duration ms.
+  const isErrorOrWarning = toast?.type === 'error' || toast?.type === 'warning';
+  const isPersistent = Boolean(toast?.persistent) || isErrorOrWarning;
+
+  // Auto-tutup hanya untuk notifikasi non-persisten (success/info); error & warning tetap tampil sampai user klik x.
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || isPersistent) return;
     const timer = setTimeout(onClose, duration);
     return () => clearTimeout(timer);
-  }, [toast, onClose, duration]);
+  }, [toast, isPersistent, onClose, duration]);
 
   if (!toast) return null;
 
   return (
-    <div className={`toast toast--${toast.type || 'info'}`} role="status">
-      <span>{toast.message}</span>
-      <button className="toast-close" onClick={onClose} aria-label="Tutup notifikasi">
+    <div
+      className={`toast toast--${toast.type || 'info'}`}
+      role={isErrorOrWarning ? 'alert' : 'status'}
+      aria-live={isErrorOrWarning ? 'assertive' : 'polite'}
+    >
+      <div className="toast-content">
+        {toast.title && <div className="toast-title">{toast.title}</div>}
+        <div className="toast-message">{toast.message}</div>
+        {toast.detail && <div className="toast-detail">{toast.detail}</div>}
+      </div>
+      <button type="button" className="toast-close" onClick={onClose} aria-label="Tutup notifikasi">
         &times;
       </button>
     </div>

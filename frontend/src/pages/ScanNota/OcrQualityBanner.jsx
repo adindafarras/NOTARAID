@@ -51,7 +51,7 @@ export default function OcrQualityBanner({ receipt }) {
             )}
           </div>
           <p className="ocr-quality-desc">
-            Confidence OCR menunjukkan keyakinan sistem saat membaca teks struk. Nilai di bawah 90% ditandai untuk verifikasi manual.
+            Confidence OCR menunjukkan keyakinan sistem saat membaca teks struk. Pastikan untuk verifikasi manual.
           </p>
           {needCheckCount > 0 && (
             <div className="ocr-quality-note">
