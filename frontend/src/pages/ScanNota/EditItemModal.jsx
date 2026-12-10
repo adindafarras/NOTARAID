@@ -2,7 +2,14 @@
 // sebelum dikirim ke backend. Terhubung ke: components/Modal/Modal.jsx, utils/indoNumber.js
 import { useState } from 'react';
 import Modal from '../../components/Modal/Modal';
-import { sanitizeIndoNumberInput, parseIndoNumber, formatIndoNumberForInput } from '../../utils/indoNumber';
+import CategorySelect from '../../components/CategorySelect/CategorySelect';
+import {
+  INPUT_LIMITS,
+  sanitizeIndoNumberInput,
+  sanitizeIntegerInput,
+  parseIndoNumber,
+  formatIndoNumberForInput,
+} from '../../utils/indoNumber';
 import { PRODUCT_CATEGORIES } from '../../utils/categories';
 
 const fieldStyle = {
@@ -13,11 +20,12 @@ const fieldStyle = {
   fontSize: '14px',
   boxSizing: 'border-box',
   fontFamily: 'inherit',
+  outline: 'none',
 };
 
 const labelStyle = { fontSize: '13px', fontWeight: 600, color: '#4D4D4D', margin: '0 0 4px' };
-const warningFieldStyle = { ...fieldStyle, borderColor: '#F0B429' };
-const warningTextStyle = { fontSize: '12px', color: '#B8860B', margin: '4px 0 0' };
+const errorFieldStyle = { ...fieldStyle, borderColor: '#D33333' };
+const errorTextStyle = { fontSize: '12px', color: '#D33333', margin: '4px 0 0' };
 const helperTextStyle = { fontSize: '12px', color: '#999999', margin: '4px 0 0' };
 const sectionLabelStyle = { fontSize: '12px', fontWeight: 700, color: '#B0708A', margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.03em' };
 
@@ -28,11 +36,6 @@ function formatRupiah(value) {
 
 function round(value) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
-}
-
-// Kuantitas/Isi per Satuan/Margin: hanya digit (karakter lain langsung dibuang saat ketik).
-function onlyDigits(value) {
-  return value.replace(/[^0-9]/g, '');
 }
 
 // Satuan Kemasan: hanya huruf & spasi.
@@ -66,27 +69,62 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
   const [diskon, setDiskon] = useState(item?.diskon != null ? formatIndoNumberForInput(item.diskon) : '');
   const [markupPercent, setMarkupPercent] = useState(String(item?.markupPercent ?? '0'));
 
-  const qtyNum = Number(qty);
+  const qtyNum = qty === '' ? NaN : Number(qty);
   const hargaBeliNum = parseIndoNumber(hargaBeli);
-  const markupNum = Number(markupPercent);
-  const isiNum = Number(isiPerSatuan) || 1;
+  const markupNum = markupPercent === '' ? NaN : Number(markupPercent);
+  const isiRawNum = isiPerSatuan === '' ? NaN : Number(isiPerSatuan);
+  const isiNum = useKemasan ? (Number.isNaN(isiRawNum) ? 0 : isiRawNum) : 1;
   const hasDiskon = diskon !== '';
   const diskonNum = hasDiskon ? parseIndoNumber(diskon) : 0;
 
-  const kemasanReady = useKemasan && satuanKemasan.trim() !== '' && isiPerSatuan !== '' && isiNum > 0;
+  const isiError =
+    useKemasan && isiPerSatuan !== '' && (Number.isNaN(isiRawNum) || isiRawNum < INPUT_LIMITS.MIN_ISI || isiRawNum > INPUT_LIMITS.MAX_ISI)
+      ? `Isi per kemasan harus antara ${INPUT_LIMITS.MIN_ISI} – ${INPUT_LIMITS.MAX_ISI.toLocaleString('id-ID')}.`
+      : null;
+
+  const qtyError =
+    qty !== '' && (Number.isNaN(qtyNum) || qtyNum < INPUT_LIMITS.MIN_QTY || qtyNum > INPUT_LIMITS.MAX_QTY)
+      ? `Kuantitas harus antara ${INPUT_LIMITS.MIN_QTY} – ${INPUT_LIMITS.MAX_QTY.toLocaleString('id-ID')}.`
+      : null;
+
+  const marginError =
+    markupPercent !== '' && (Number.isNaN(markupNum) || markupNum < INPUT_LIMITS.MIN_MARGIN || markupNum > INPUT_LIMITS.MAX_MARGIN)
+      ? `Margin harus antara ${INPUT_LIMITS.MIN_MARGIN}% – ${INPUT_LIMITS.MAX_MARGIN}%.`
+      : null;
+
+  const hargaBeliError =
+    hargaBeli === ''
+      ? null
+      : Number.isNaN(hargaBeliNum) || hargaBeliNum < INPUT_LIMITS.MIN_PRICE
+        ? `Harga beli minimal Rp ${INPUT_LIMITS.MIN_PRICE}.`
+        : hargaBeliNum > INPUT_LIMITS.MAX_PRICE
+          ? `Harga beli maksimal Rp ${INPUT_LIMITS.MAX_PRICE.toLocaleString('id-ID')}.`
+          : null;
+
+  // hargaBeli yang diketik selalu per SATU satuan Kuantitas — dikali qty dulu untuk dapat total baris gross.
+  const lineTotal = !Number.isNaN(hargaBeliNum) && !Number.isNaN(qtyNum) ? hargaBeliNum * qtyNum : NaN;
+
+  let diskonError = null;
+  if (hasDiskon) {
+    if (Number.isNaN(diskonNum) || diskonNum < 0) {
+      diskonError = 'Diskon tidak valid.';
+    } else if (diskonNum > INPUT_LIMITS.MAX_PRICE) {
+      diskonError = `Diskon maksimal Rp ${INPUT_LIMITS.MAX_PRICE.toLocaleString('id-ID')}.`;
+    } else if (!Number.isNaN(lineTotal) && lineTotal > 0 && diskonNum > lineTotal) {
+      diskonError = `Diskon tidak boleh melebihi total harga beli (${formatRupiah(lineTotal)}).`;
+    }
+  }
+
+  const kemasanReady = useKemasan && satuanKemasan.trim() !== '' && isiPerSatuan !== '' && !isiError && isiNum >= INPUT_LIMITS.MIN_ISI;
   const totalPieces = useKemasan ? qtyNum * isiNum : qtyNum;
 
   const isValid =
     itemName.trim() !== '' &&
-    qty !== '' && !Number.isNaN(qtyNum) && qtyNum > 0 &&
-    hargaBeli !== '' && !Number.isNaN(hargaBeliNum) && hargaBeliNum >= 0 &&
-    (!hasDiskon || (!Number.isNaN(diskonNum) && diskonNum >= 0)) &&
-    markupPercent !== '' && !Number.isNaN(markupNum) &&
-    (!useKemasan || (satuanKemasan.trim() !== '' && isiPerSatuan !== '' && isiNum > 0));
-
-  // hargaBeli yang diketik selalu per SATU satuan Kuantitas — dikali qty dulu untuk dapat total baris gross.
-  const lineTotal = hargaBeliNum * qtyNum;
-  const diskonTooLarge = hasDiskon && diskonNum > lineTotal;
+    qty !== '' && !qtyError &&
+    hargaBeli !== '' && !hargaBeliError &&
+    !diskonError &&
+    markupPercent !== '' && !marginError &&
+    (!useKemasan || (satuanKemasan.trim() !== '' && isiPerSatuan !== '' && !isiError));
 
   const qtyForLabel = qty !== '' ? qty : '...';
   const hargaBeliLabel = kemasanReady
@@ -98,7 +136,15 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
 
   // Preview persis rumus backend (createItemSchema): hargaBeliNum (per kemasan) dikali qtyNum dulu, baru dibagi totalPieces.
   // Presisi penuh (tidak dibulatkan di sini) — formatRupiah membulatkan saat ditampilkan.
-  const showPreview = useKemasan ? kemasanReady && hargaBeli !== '' && qtyNum > 0 : false;
+  const showPreview =
+    useKemasan &&
+    kemasanReady &&
+    hargaBeli !== '' &&
+    !hargaBeliError &&
+    qty !== '' &&
+    !qtyError &&
+    !marginError &&
+    !diskonError;
   let hargaBeliSatuanPreview = null;
   let hargaJualSatuanPreview = null;
   if (showPreview && totalPieces > 0) {
@@ -162,18 +208,13 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
 
       <div>
         <p style={labelStyle}>Kategori Produk</p>
-        <select
+        <CategorySelect
           value={kategori}
-          onChange={(e) => setKategori(e.target.value)}
-          style={fieldStyle}
-        >
-          <option value="">-- Pilih Kategori --</option>
-          {PRODUCT_CATEGORIES.map((cat) => (
-            <option key={cat} value={cat}>
-              {cat}
-            </option>
-          ))}
-        </select>
+          onChange={setKategori}
+          options={PRODUCT_CATEGORIES}
+          placeholder="-- Pilih Kategori --"
+          ariaLabel="Kategori produk"
+        />
       </div>
 
       <label
@@ -217,12 +258,13 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
                 pattern="[0-9]*"
                 placeholder="cth. 12"
                 value={isiPerSatuan}
-                onChange={(e) => setIsiPerSatuan(onlyDigits(e.target.value))}
-                style={fieldStyle}
+                onChange={(e) => setIsiPerSatuan(sanitizeIntegerInput(e.target.value, 5))}
+                style={isiError ? errorFieldStyle : fieldStyle}
               />
+              {isiError && <p style={errorTextStyle}>{isiError}</p>}
             </div>
           </div>
-          {kemasanReady && qtyNum > 0 && (
+          {kemasanReady && !qtyError && qtyNum > 0 && (
             <p style={{ ...helperTextStyle, margin: '8px 0 0', fontWeight: 600, color: '#B0708A' }}>
               = {round(totalPieces)} Pcs total ({qtyForLabel} {satuanKemasan.trim()} × {isiPerSatuan} Pcs)
             </p>
@@ -238,9 +280,10 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
             inputMode="numeric"
             pattern="[0-9]*"
             value={qty}
-            onChange={(e) => setQty(onlyDigits(e.target.value))}
-            style={fieldStyle}
+            onChange={(e) => setQty(sanitizeIntegerInput(e.target.value, 5))}
+            style={qtyError ? errorFieldStyle : fieldStyle}
           />
+          {qtyError && <p style={errorTextStyle}>{qtyError}</p>}
         </div>
         <div style={{ flex: 1 }}>
           <p style={labelStyle}>Margin (%)</p>
@@ -249,9 +292,10 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
             inputMode="numeric"
             pattern="[0-9]*"
             value={markupPercent}
-            onChange={(e) => setMarkupPercent(onlyDigits(e.target.value))}
-            style={fieldStyle}
+            onChange={(e) => setMarkupPercent(sanitizeIntegerInput(e.target.value, 4))}
+            style={marginError ? errorFieldStyle : fieldStyle}
           />
+          {marginError && <p style={errorTextStyle}>{marginError}</p>}
         </div>
       </div>
 
@@ -263,12 +307,16 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
           placeholder="cth. 2.845,46"
           value={hargaBeli}
           onChange={(e) => setHargaBeli(sanitizeIndoNumberInput(e.target.value))}
-          style={fieldStyle}
+          style={hargaBeliError ? errorFieldStyle : fieldStyle}
         />
-        {!kemasanReady && (
-          <p style={helperTextStyle}>
-            Isi sesuai kolom HARGA pada baris item ini di nota fisik, bukan harga per pcs.
-          </p>
+        {hargaBeliError ? (
+          <p style={errorTextStyle}>{hargaBeliError}</p>
+        ) : (
+          !kemasanReady && (
+            <p style={helperTextStyle}>
+              Isi sesuai kolom HARGA pada baris item ini di nota fisik, bukan harga per pcs (maks. Rp 1.000.000).
+            </p>
+          )
         )}
       </div>
 
@@ -280,11 +328,9 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
           placeholder="cth. 2.845,46"
           value={diskon}
           onChange={(e) => setDiskon(sanitizeIndoNumberInput(e.target.value))}
-          style={diskonTooLarge ? warningFieldStyle : fieldStyle}
+          style={diskonError ? errorFieldStyle : fieldStyle}
         />
-        {diskonTooLarge && (
-          <p style={warningTextStyle}>Diskon lebih besar dari total Harga Beli. Cek lagi angkanya.</p>
-        )}
+        {diskonError && <p style={errorTextStyle}>{diskonError}</p>}
       </div>
 
       {hargaBeliSatuanPreview !== null && (
@@ -298,6 +344,7 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
             display: 'flex',
             flexDirection: 'column',
             gap: '4px',
+            overflowWrap: 'anywhere',
           }}
         >
           <span>

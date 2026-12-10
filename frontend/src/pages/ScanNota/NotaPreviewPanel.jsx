@@ -1,5 +1,6 @@
 // Panel kiri Scan Nota: preview gambar nota + input margin global. Terhubung ke: components/Card.jsx
 import Card from '../../components/Card';
+import { INPUT_LIMITS, sanitizeIntegerInput } from '../../utils/indoNumber';
 
 export default function NotaPreviewPanel({
   imageUrls = [],
@@ -67,34 +68,51 @@ export default function NotaPreviewPanel({
         <Card className="verif-card">
           <h3 style={{ fontSize: '16px', fontWeight: 700, margin: '0 0 4px', color: '#000000' }}>Masukkan Margin</h3>
           <p style={{ fontSize: '13px', color: '#8a8a8a', margin: '0 0 12px' }}>
-            Masukkan margin untuk seluruh produk
+            Masukkan margin untuk seluruh produk (0% – {INPUT_LIMITS.MAX_MARGIN}%)
           </p>
-          <input
-            type="number"
-            min="0"
-            value={globalMargin}
-            onChange={(e) => onGlobalMarginChange(e.target.value)}
-            placeholder="cth. 20"
-            style={{
-              width: '100%',
-              padding: '10px 12px',
-              borderRadius: '8px',
-              border: '2px solid #F7D6DD',
-              fontSize: '14px',
-              marginBottom: '12px',
-              boxSizing: 'border-box',
-              fontFamily: 'inherit',
-              color: '#000000',
-            }}
-          />
-          <button
-            className="btn-animated btn-primary"
-            style={{ width: '100%' }}
-            onClick={onSaveGlobalMargin}
-            disabled={isSavingMargin || globalMargin === ''}
-          >
-            {isSavingMargin ? 'Menyimpan...' : 'Simpan'}
-          </button>
+          {(() => {
+            const marginNum = globalMargin === '' ? NaN : Number(globalMargin);
+            const marginInvalid =
+              globalMargin !== '' &&
+              (Number.isNaN(marginNum) || marginNum < INPUT_LIMITS.MIN_MARGIN || marginNum > INPUT_LIMITS.MAX_MARGIN);
+            return (
+              <>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={globalMargin}
+                  onChange={(e) => onGlobalMarginChange(sanitizeIntegerInput(e.target.value, 4))}
+                  placeholder="cth. 20"
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: '8px',
+                    border: `2px solid ${marginInvalid ? '#D33333' : '#F7D6DD'}`,
+                    fontSize: '14px',
+                    marginBottom: marginInvalid ? '6px' : '12px',
+                    boxSizing: 'border-box',
+                    fontFamily: 'inherit',
+                    color: '#000000',
+                    outline: 'none',
+                  }}
+                />
+                {marginInvalid && (
+                  <p style={{ fontSize: '12px', color: '#D33333', margin: '0 0 12px' }}>
+                    Margin maksimal {INPUT_LIMITS.MAX_MARGIN}%.
+                  </p>
+                )}
+                <button
+                  className="btn-animated btn-primary"
+                  style={{ width: '100%' }}
+                  onClick={onSaveGlobalMargin}
+                  disabled={isSavingMargin || globalMargin === '' || marginInvalid}
+                >
+                  {isSavingMargin ? 'Menyimpan...' : 'Simpan'}
+                </button>
+              </>
+            );
+          })()}
         </Card>
       )}
     </div>
