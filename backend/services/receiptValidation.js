@@ -13,4 +13,30 @@ function assertReceiptReadyToFinalize(items) {
   }
 }
 
-module.exports = { assertReceiptReadyToFinalize };
+// Gabungkan URL halaman nota baru dengan daftar imageUrls/imageUrl lama (deduplikasi, jaga urutan).
+function mergeReceiptImageUrls(receiptData, newImageUrl) {
+  const existing =
+    Array.isArray(receiptData?.imageUrls) && receiptData.imageUrls.length > 0
+      ? [...receiptData.imageUrls]
+      : receiptData?.imageUrl
+        ? [receiptData.imageUrl]
+        : [];
+
+  const cleaned = typeof newImageUrl === "string" ? newImageUrl.trim() : "";
+  if (cleaned && !existing.includes(cleaned)) {
+    existing.push(cleaned);
+  }
+  return existing;
+}
+
+// Tentukan apakah stok item perlu ditambahkan ke katalog produk saat finalisasi:
+// tambah saat finalisasi pertama, atau saat re-finalisasi khusus item baru (stockSynced === false).
+function shouldAddItemStockOnFinalize(isReFinalize, rawItem) {
+  return !isReFinalize || rawItem?.stockSynced === false;
+}
+
+module.exports = {
+  assertReceiptReadyToFinalize,
+  mergeReceiptImageUrls,
+  shouldAddItemStockOnFinalize,
+};

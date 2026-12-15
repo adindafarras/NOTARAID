@@ -78,6 +78,7 @@ function createItemSchema({
   marginRekomendasi = null,
   marginDivalidasi = false,
   sumberMargin = "manual",
+  stockSynced = null,
 }) {
   const quantity = Number(qty);
   const beli = Number(hargaBeli);
@@ -112,6 +113,7 @@ function createItemSchema({
         : null,
     marginDivalidasi: Boolean(marginDivalidasi),
     sumberMargin: sumberMargin || "manual",
+    stockSynced: typeof stockSynced === "boolean" ? stockSynced : null,
   };
 }
 

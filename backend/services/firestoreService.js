@@ -10,7 +10,11 @@ const {
   createOperationalExpenseSchema,
   createExpiredLogSchema,
 } = require("../models/schema");
-const { assertReceiptReadyToFinalize } = require("./receiptValidation");
+const {
+  assertReceiptReadyToFinalize,
+  mergeReceiptImageUrls,
+  shouldAddItemStockOnFinalize,
+} = require("./receiptValidation");
 const sseService = require("./sseService");
 
 const NOT_FOUND_MSG = (label, id) => `${label} dengan id '${id}' tidak ditemukan.`;
@@ -84,13 +88,18 @@ async function deleteReceipt(userId, receiptId) {
 // Tambah satu foto halaman lanjutan ke nota yang sudah ada (nota 2+ halaman) — item/total tidak berubah di sini,
 // itemnya ditambahkan terpisah lewat addItemToReceipt seperti item hasil OCR foto pertama.
 async function addReceiptImage(userId, receiptId, imageUrl) {
-  const { receiptRef } = await getOwnedReceiptRef(userId, receiptId);
+  const cleanedUrl = typeof imageUrl === "string" ? imageUrl.trim() : "";
+  if (!cleanedUrl) {
+    throw new Error("URL gambar nota tidak valid.");
+  }
+  const { receiptRef, data } = await getOwnedReceiptRef(userId, receiptId);
+  const imageUrls = mergeReceiptImageUrls(data, cleanedUrl);
   await receiptRef.update({
-    imageUrls: admin.firestore.FieldValue.arrayUnion(imageUrl),
+    imageUrls,
     updatedAt: new Date().toISOString(),
   });
   sseService.broadcast(userId);
-  return { id: receiptId };
+  return { id: receiptId, imageUrls };
 }
 
 // Hitung ulang total nota dari array item — basis hargaBeliBersih (net diskon), presisi penuh lalu dibulatkan sekali di akhir.
@@ -110,11 +119,22 @@ function computeTotals(items) {
 async function addItemToReceipt(userId, receiptId, itemData) {
   const { receiptRef, data } = await getOwnedReceiptRef(userId, receiptId);
 
-  const newItem = createItemSchema(itemData);
+  let autoKategori = itemData.kategori || "";
+  if (!autoKategori && itemData.itemName) {
+    const slug = slugify(itemData.itemName);
+    if (slug) {
+      const prodSnap = await db.collection("products").doc(`${userId}_${slug}`).get();
+      if (prodSnap.exists && prodSnap.data()?.userId === userId) {
+        autoKategori = prodSnap.data().kategori || "";
+      }
+    }
+  }
+
+  const newItem = createItemSchema({ ...itemData, kategori: autoKategori, stockSynced: false });
   const items = [...(data.items || []), newItem];
   const totals = computeTotals(items);
 
-  await receiptRef.update({ items, ...totals });
+  await receiptRef.update({ items, ...totals, updatedAt: new Date().toISOString() });
   sseService.broadcast(userId);
   return { itemIndex: items.length - 1, item: newItem, totals };
 }
@@ -168,6 +188,7 @@ async function updateReceiptItem(userId, receiptId, itemIndex, itemData) {
     ...prevItem,
     ...itemData,
     ocrChecked: itemData.ocrChecked !== undefined ? itemData.ocrChecked : true,
+    stockSynced: prevItem.stockSynced,
   });
   const newItems = [...items];
   newItems[idx] = updatedItem;
@@ -236,18 +257,21 @@ async function verifyReceipt(userId, receiptId) {
     createItemSchema({
       ...it,
       marginDivalidasi: true,
+      stockSynced: true,
     })
   );
 
   const totals = computeTotals(validatedItems);
   const isReFinalize = data.status === "Terverifikasi";
 
-  for (const it of validatedItems) {
+  for (let i = 0; i < validatedItems.length; i++) {
+    const it = validatedItems[i];
+    const shouldAddStok = shouldAddItemStockOnFinalize(isReFinalize, items[i]);
     await upsertProduct(userId, {
       itemName: it.itemName,
       hargaBeli: it.hargaBeliBersih,
       hargaJual: it.hargaJualSatuan,
-      addStok: isReFinalize ? 0 : it.qty,
+      addStok: shouldAddStok ? it.qty : 0,
       kategori: it.kategori || "",
       satuanKemasan: it.satuanKemasan || "",
       isiPerSatuan: it.isiPerSatuan || 1,
