@@ -11,23 +11,25 @@ const handleOCR = async (req, res) => {
       return res.status(400).json({
         success: false,
         errorCategory: 'FILE',
-        message: "Pilih file foto (JPG, PNG) atau dokumen PDF terlebih dahulu.",
+        message: "Pilih file foto (JPG, PNG, HEIC) atau dokumen PDF terlebih dahulu.",
       });
     }
 
     const { buffer, mimetype, originalname } = req.file;
     const isPdf = mimetype === 'application/pdf' || /\.pdf$/i.test(originalname || '');
+    const isHeic = /^image\/hei[cf]/i.test(mimetype || '') || /\.hei[cf]$/i.test(originalname || '');
 
     let ocrResult;
     let imageUrls = [];
 
-    if (isPdf) {
-      // PDF dikonversi jadi gambar halaman PNG oleh ml-service; unggah hasil PNG per halaman ke Storage.
+    if (isPdf || isHeic) {
+      // PDF maupun HEIC dikonversi jadi gambar (PNG/JPEG) oleh ml-service agar preview tampil di semua browser.
       ocrResult = await extractTextFromDocument(buffer, { filename: originalname, mimetype });
       if (Array.isArray(ocrResult.pageImagesBase64) && ocrResult.pageImagesBase64.length > 0) {
+        const uploadMime = ocrResult.pageImageMime || (isHeic ? 'image/jpeg' : 'image/png');
         const uploaded = await Promise.all(
           ocrResult.pageImagesBase64.map((b64) =>
-            uploadReceiptImage(Buffer.from(b64, 'base64'), 'image/png')
+            uploadReceiptImage(Buffer.from(b64, 'base64'), uploadMime)
           )
         );
         imageUrls = uploaded.filter(Boolean);

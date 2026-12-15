@@ -113,6 +113,7 @@ async function callPaddleOcrService(buffer, { filename = 'nota.jpg', mimetype = 
       lines: Array.isArray(data.lines) ? data.lines : [],
       ocrConfidenceAvg: data.ocrConfidenceAvg ?? null,
       pageImagesBase64: Array.isArray(data.pageImagesBase64) ? data.pageImagesBase64 : [],
+      pageImageMime: data.pageImageMime || null,
     };
   } catch (err) {
     if (err?.errorCategory) {
@@ -140,12 +141,13 @@ async function callPaddleOcrService(buffer, { filename = 'nota.jpg', mimetype = 
 // Entry utama dipakai ocrController.js: kirim gambar/PDF ke PaddleOCR, fallback ke Tesseract utk gambar saja.
 async function extractTextFromDocument(buffer, { filename = 'nota.jpg', mimetype = 'image/jpeg' } = {}) {
   const isPdf = mimetype === 'application/pdf' || /\.pdf$/i.test(filename || '');
+  const isHeic = /^image\/hei[cf]/i.test(mimetype || '') || /\.hei[cf]$/i.test(filename || '');
 
   try {
     return await callPaddleOcrService(buffer, { filename, mimetype });
   } catch (err) {
     console.warn(`[ocrService] PaddleOCR (${ML_SERVICE_URL}) gagal/tidak aktif: ${err.message}`);
-    if (isPdf) {
+    if (isPdf || isHeic) {
       return {
         success: false,
         engine: 'PaddleOCR',

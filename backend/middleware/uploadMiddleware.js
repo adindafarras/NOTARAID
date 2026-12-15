@@ -8,16 +8,21 @@ const fileFilter = (req, file, cb) => {
     'image/jpeg',
     'image/jpg',
     'image/png',
+    'image/heic',
+    'image/heif',
+    'image/heic-sequence',
+    'image/heif-sequence',
     'application/pdf',
     'application/x-pdf',
   ];
-  const hasAllowedExt = /\.(jpe?g|png|pdf)$/i.test(file.originalname || '');
+  const hasAllowedExt = /\.(jpe?g|png|heic|heif|pdf)$/i.test(file.originalname || '');
+  const isHeicExt = /\.hei[cf]$/i.test(file.originalname || '');
   const isGenericMime = !file.mimetype || file.mimetype === 'application/octet-stream';
 
-  if (allowedTypes.includes(file.mimetype) || (isGenericMime && hasAllowedExt)) {
+  if (allowedTypes.includes(file.mimetype) || isHeicExt || (isGenericMime && hasAllowedExt)) {
     cb(null, true);
   } else {
-    cb(new Error('Gunakan file foto (JPG, PNG) atau dokumen PDF.'), false);
+    cb(new Error('Gunakan file foto (JPG, PNG, HEIC) atau dokumen PDF.'), false);
   }
 };
 

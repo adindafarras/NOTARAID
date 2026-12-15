@@ -19,6 +19,13 @@ import numpy as np
 import pymupdf as fitz
 from PIL import Image, ImageOps
 
+try:
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+    _HAS_HEIF = True
+except ImportError:
+    _HAS_HEIF = False
+
 _PADDLE_ENGINE = None
 
 
@@ -59,6 +66,18 @@ def is_pdf_input(file_bytes: bytes, filename: str = "", mimetype: str = "") -> b
     return file_bytes[:4] == b"%PDF"
 
 
+def is_heic_input(file_bytes: bytes, filename: str = "", mimetype: str = "") -> bool:
+    mime = (mimetype or "").lower()
+    if "heic" in mime or "heif" in mime:
+        return True
+    fname = (filename or "").lower()
+    if fname.endswith((".heic", ".heif")):
+        return True
+    if len(file_bytes) >= 12 and file_bytes[4:8] == b"ftyp":
+        return file_bytes[8:12] in {b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1"}
+    return False
+
+
 def _render_pdf_page_to_bgr(page: Any, dpi: int = 160) -> np.ndarray:
     """Render satu halaman PDF PyMuPDF menjadi array gambar BGR."""
     pix = page.get_pixmap(dpi=dpi)
@@ -73,6 +92,23 @@ def _render_pdf_page_to_bgr(page: Any, dpi: int = 160) -> np.ndarray:
 def _encode_bgr_to_png_base64(bgr: np.ndarray) -> Optional[str]:
     """Encode array gambar BGR menjadi string base64 PNG."""
     ok, buf = cv2.imencode(".png", bgr)
+    if not ok:
+        return None
+    return base64.b64encode(buf.tobytes()).decode("ascii")
+
+
+def _encode_bgr_to_jpeg_base64(bgr: np.ndarray, max_side: int = 1600, quality: int = 88) -> Optional[str]:
+    """Encode array gambar BGR menjadi base64 JPEG (kompak & tampil di Chrome/Edge)."""
+    h, w = bgr.shape[:2]
+    proc = bgr
+    if max(h, w) > max_side:
+        scale = float(max_side) / float(max(h, w))
+        proc = cv2.resize(
+            bgr,
+            (max(1, int(round(w * scale))), max(1, int(round(h * scale)))),
+            interpolation=cv2.INTER_AREA,
+        )
+    ok, buf = cv2.imencode(".jpg", proc, [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)])
     if not ok:
         return None
     return base64.b64encode(buf.tobytes()).decode("ascii")
@@ -131,6 +167,9 @@ def load_pages_as_bgr(
             doc.close()
         return pages_bgr, pages_b64
 
+    if is_heic_input(file_bytes, filename, mimetype) and not _HAS_HEIF:
+        raise ValueError("Format foto HEIC belum aktif di server OCR. Pasang pillow-heif terlebih dahulu.")
+
     try:
         pil_img = ImageOps.exif_transpose(Image.open(io.BytesIO(file_bytes))).convert("RGB")
     except Exception as exc:
@@ -145,9 +184,33 @@ def load_pages_as_bgr(
     return pages_bgr, pages_b64
 
 
-def extract_boxes_from_paddle(bgr_img: np.ndarray, engine: Any = None, max_side: int = 1280) -> List[Dict[str, Any]]:
-    """Jalankan PaddleOCR pada 1 halaman dan normalisasi hasil ke [{box, text, confidence}]."""
-    paddle_engine = engine if engine is not None else get_paddle_engine()
+def _enhance_receipt_contrast(bgr_img: np.ndarray) -> np.ndarray:
+    """Ratakan bayangan lipatan kertas & tingkatkan kontras lokal dengan CLAHE halus."""
+    try:
+        h, w = bgr_img.shape[:2]
+        lab = cv2.cvtColor(bgr_img, cv2.COLOR_BGR2LAB)
+        l_ch, a_ch, b_ch = cv2.split(lab)
+        k = max(21, min(61, (min(h, w) // 10) | 1))
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+        bg = cv2.morphologyEx(l_ch, cv2.MORPH_CLOSE, kernel)
+        bg = np.maximum(bg, 1)
+        l_norm = cv2.divide(l_ch, bg, scale=255)
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        l_eq = clahe.apply(l_norm)
+        l_blend = cv2.addWeighted(l_eq, 0.72, l_norm, 0.28, 0)
+        merged = cv2.merge((l_blend, a_ch, b_ch))
+        return cv2.cvtColor(merged, cv2.COLOR_LAB2BGR)
+    except Exception:
+        return bgr_img
+
+
+def _run_paddle_single(
+    bgr_img: np.ndarray,
+    paddle_engine: Any,
+    max_side: int = 1400,
+    min_width: int = 900,
+) -> List[Dict[str, Any]]:
+    """Jalankan PaddleOCR pada 1 potongan gambar (otomatis upscale gambar sempit + CLAHE) dan kembalikan [{box, text, confidence}]."""
     h, w = bgr_img.shape[:2]
     scale = 1.0
     proc_img = bgr_img
@@ -156,6 +219,19 @@ def extract_boxes_from_paddle(bgr_img: np.ndarray, engine: Any = None, max_side:
         new_w = max(1, int(round(w * scale)))
         new_h = max(1, int(round(h * scale)))
         proc_img = cv2.resize(bgr_img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+    elif w < min_width and max(h, w) < max_side:
+        up_scale = min(
+            float(min_width) / float(max(1, w)),
+            float(max_side) / float(max(1, max(h, w))),
+            3.0,
+        )
+        if up_scale > 1.05:
+            scale = up_scale
+            new_w = max(1, int(round(w * scale)))
+            new_h = max(1, int(round(h * scale)))
+            proc_img = cv2.resize(bgr_img, (new_w, new_h), interpolation=cv2.INTER_CUBIC)
+
+    proc_img = _enhance_receipt_contrast(proc_img)
 
     if hasattr(paddle_engine, "predict"):
         res = paddle_engine.predict(proc_img)
@@ -192,6 +268,143 @@ def extract_boxes_from_paddle(bgr_img: np.ndarray, engine: Any = None, max_side:
             scaled_box = (np.array(box, dtype=np.float32) * inv_scale).tolist()
             items.append({"box": scaled_box, "text": str(txt).strip(), "confidence": float(sc)})
     return items
+
+
+def _dedupe_tiled_boxes(boxes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Hapus duplikasi kotak teks di zona overlap antar potongan vertikal, pilih confidence tertinggi."""
+    if len(boxes) <= 1:
+        return boxes
+
+    def _bbox(b: Dict[str, Any]) -> Tuple[float, float, float, float]:
+        pts = np.array(b["box"], dtype=np.float32)
+        return (
+            float(np.min(pts[:, 0])),
+            float(np.min(pts[:, 1])),
+            float(np.max(pts[:, 0])),
+            float(np.max(pts[:, 1])),
+        )
+
+    kept: List[Dict[str, Any]] = []
+    kept_rects: List[Tuple[float, float, float, float]] = []
+
+    for cand in sorted(
+        boxes,
+        key=lambda d: float(d.get("confidence", 0.0))
+        * (1.0 + 0.04 * min(len(str(d.get("text", "")).strip()), 40)),
+        reverse=True,
+    ):
+        cx0, cy0, cx1, cy1 = _bbox(cand)
+        ch = max(1.0, cy1 - cy0)
+        cw = max(1.0, cx1 - cx0)
+        cy_mid = (cy0 + cy1) * 0.5
+        c_area = cw * ch
+
+        duplicate = False
+        for kx0, ky0, kx1, ky1 in kept_rects:
+            kh = max(1.0, ky1 - ky0)
+            kw = max(1.0, kx1 - kx0)
+            ky_mid = (ky0 + ky1) * 0.5
+            if abs(cy_mid - ky_mid) > max(ch, kh) * 0.6:
+                continue
+            ix = max(0.0, min(cx1, kx1) - max(cx0, kx0))
+            iy = max(0.0, min(cy1, ky1) - max(cy0, ky0))
+            inter = ix * iy
+            min_area = max(1.0, min(c_area, kw * kh))
+            if inter / min_area >= 0.45:
+                duplicate = True
+                break
+
+        if not duplicate:
+            kept.append(cand)
+            kept_rects.append((cx0, cy0, cx1, cy1))
+
+    return kept
+
+
+def _run_tiled_paddle(bgr_img: np.ndarray, paddle_engine: Any, max_side: int = 1400) -> List[Dict[str, Any]]:
+    """Potong gambar struk memanjang menjadi strip vertikal tumpang-tindih agar resolusi tetap tajam."""
+    h, w = bgr_img.shape[:2]
+    aspect = float(h) / float(max(1, w))
+    if aspect < 1.8 or h < 600:
+        return _run_paddle_single(bgr_img, paddle_engine, max_side=max_side)
+
+    tile_h = max(int(round(w * 1.35)), 320)
+    overlap = max(int(round(w * 0.30)), 80)
+    step = max(120, tile_h - overlap)
+
+    all_boxes: List[Dict[str, Any]] = []
+    y_start = 0
+    while y_start < h:
+        y_end = min(h, y_start + tile_h)
+        tile_len = y_end - y_start
+        edge_margin = min(10, max(4, int(tile_len * 0.02)))
+        tile = bgr_img[y_start:y_end, :]
+        tile_boxes = _run_paddle_single(tile, paddle_engine, max_side=max_side)
+        for item in tile_boxes:
+            ys = [float(pt[1]) for pt in item["box"]]
+            min_y_local = min(ys)
+            max_y_local = max(ys)
+            if y_start > 0 and min_y_local < edge_margin:
+                continue
+            if y_end < h and max_y_local > tile_len - edge_margin:
+                continue
+            shifted_box = [[float(pt[0]), float(pt[1]) + float(y_start)] for pt in item["box"]]
+            all_boxes.append({
+                "box": shifted_box,
+                "text": item["text"],
+                "confidence": item["confidence"],
+            })
+        if y_end >= h:
+            break
+        y_start += step
+
+    return _dedupe_tiled_boxes(all_boxes)
+
+
+def extract_boxes_from_paddle(bgr_img: np.ndarray, engine: Any = None, max_side: int = 1400) -> List[Dict[str, Any]]:
+    """Jalankan PaddleOCR pada 1 halaman: auto-crop foto berlatar luas + vertical tiling untuk struk memanjang."""
+    paddle_engine = engine if engine is not None else get_paddle_engine()
+    h, w = bgr_img.shape[:2]
+    aspect = float(h) / float(max(1, w))
+
+    if aspect >= 1.8 and h >= 600:
+        return _run_tiled_paddle(bgr_img, paddle_engine, max_side=max_side)
+
+    pass1_boxes = _run_paddle_single(bgr_img, paddle_engine, max_side=max_side)
+    if len(pass1_boxes) < 6:
+        return pass1_boxes
+
+    all_pts = np.vstack([np.array(b["box"], dtype=np.float32) for b in pass1_boxes])
+    min_x, min_y = float(np.min(all_pts[:, 0])), float(np.min(all_pts[:, 1]))
+    max_x, max_y = float(np.max(all_pts[:, 0])), float(np.max(all_pts[:, 1]))
+    text_w = max_x - min_x
+    text_h = max_y - min_y
+
+    if text_w < 0.65 * float(w) and (text_h / max(1.0, text_w)) >= 1.8:
+        pad_x = max(20, int(round(text_w * 0.14)))
+        pad_y = max(20, int(round(text_h * 0.05)))
+        crop_x0 = max(0, int(math.floor(min_x)) - pad_x)
+        crop_y0 = max(0, int(math.floor(min_y)) - pad_y)
+        crop_x1 = min(w, int(math.ceil(max_x)) + pad_x)
+        crop_y1 = min(h, int(math.ceil(max_y)) + pad_y)
+
+        if crop_x1 - crop_x0 >= 80 and crop_y1 - crop_y0 >= 200:
+            cropped = bgr_img[crop_y0:crop_y1, crop_x0:crop_x1]
+            pass2_raw = _run_tiled_paddle(cropped, paddle_engine, max_side=max_side)
+            if len(pass2_raw) >= int(len(pass1_boxes) * 0.8):
+                return [
+                    {
+                        "box": [
+                            [float(pt[0]) + float(crop_x0), float(pt[1]) + float(crop_y0)]
+                            for pt in item["box"]
+                        ],
+                        "text": item["text"],
+                        "confidence": item["confidence"],
+                    }
+                    for item in pass2_raw
+                ]
+
+    return pass1_boxes
 
 
 def _estimate_skew_angle(boxes: List[Dict[str, Any]]) -> float:
@@ -273,6 +486,7 @@ def process_document(file_bytes: bytes, filename: str = "", mimetype: str = "") 
     """Pipeline Hybrid PDF (teks digital langsung + fallback PaddleOCR untuk halaman scan) serta gambar."""
     t0 = time.perf_counter()
     pdf_mode = is_pdf_input(file_bytes, filename, mimetype)
+    heic_mode = (not pdf_mode) and is_heic_input(file_bytes, filename, mimetype)
     all_lines: List[Dict[str, Any]] = []
     page_images_b64: List[str] = []
     page_count = 0
@@ -328,6 +542,10 @@ def process_document(file_bytes: bytes, filename: str = "", mimetype: str = "") 
         )
         page_count = len(pages_bgr)
         for page_bgr in pages_bgr:
+            if heic_mode:
+                b64 = _encode_bgr_to_jpeg_base64(page_bgr)
+                if b64:
+                    page_images_b64.append(b64)
             boxes = extract_boxes_from_paddle(page_bgr)
             all_lines.extend(reconstruct_lines(boxes))
 
@@ -347,5 +565,6 @@ def process_document(file_bytes: bytes, filename: str = "", mimetype: str = "") 
         "rawText": raw_text,
         "ocrConfidenceAvg": avg_conf,
         "pageImagesBase64": page_images_b64,
+        "pageImageMime": "image/jpeg" if heic_mode else "image/png",
         "elapsedSec": elapsed,
     }
