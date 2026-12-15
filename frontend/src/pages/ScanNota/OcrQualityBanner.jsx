@@ -40,7 +40,11 @@ export default function OcrQualityBanner({ receipt }) {
             <h3 className="ocr-quality-title">
               Kualitas pembacaan {receipt.ocrEngine || 'PaddleOCR'}
             </h3>
-            {needCheckCount > 0 ? (
+            {items.length === 0 ? (
+              <span className="ocr-quality-pill ocr-quality-pill--warn">
+                0 ITEM TERDETEKSI
+              </span>
+            ) : needCheckCount > 0 ? (
               <span className="ocr-quality-pill ocr-quality-pill--warn">
                 {needCheckCount} PERLU DICEK
               </span>

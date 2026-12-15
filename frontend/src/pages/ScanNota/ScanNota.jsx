@@ -38,6 +38,24 @@ function parseQuantity(raw) {
   return Number.isFinite(n) ? Math.round(n) : 0;
 }
 
+// Konversi otomatis item berkemasan (mis. "1 BOX" + "(isi 24 PCS)") ke basis per-pcs
+// agar stok & harga jual satuan langsung akurat tanpa harus centang manual satu per satu.
+function buildReceiptItemPayload(item) {
+  const rawQty = parseQuantity(item.quantityRaw);
+  const isi = Number(item.isiPerSatuan) || 1;
+  const hasKemasan = Boolean(item.satuanKemasan) && isi > 1;
+  return {
+    itemName: item.itemName,
+    qty: hasKemasan ? Math.round(rawQty * isi) : rawQty,
+    hargaBeli: hasKemasan ? item.hargaBeliSatuan / isi : item.hargaBeliSatuan,
+    diskon: item.diskon ?? null,
+    markupPercent: 0,
+    satuanKemasan: hasKemasan ? item.satuanKemasan : '',
+    isiPerSatuan: hasKemasan ? isi : 1,
+    ocrConfidence: item.ocrConfidence ?? null,
+  };
+}
+
 function formatRupiah(value) {
   return `Rp. ${Math.round(Number(value || 0)).toLocaleString('id-ID')}`;
 }
@@ -143,7 +161,8 @@ export default function ScanNota() {
   const processImage = useCallback(async (file) => {
     setToast(null);
     const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf');
-    if (!isPdf) {
+    const isHeic = /^image\/hei[cf]/i.test(file.type || '') || /\.hei[cf]$/i.test(file.name || '');
+    if (!isPdf && !isHeic) {
       const previewUrl = URL.createObjectURL(file);
       blobUrlsRef.current.push(previewUrl);
       setImagePreviewUrls([previewUrl]);
@@ -168,7 +187,7 @@ export default function ScanNota() {
           : ocrRes.imageUrl
             ? [ocrRes.imageUrl]
             : [];
-      if (isPdf && uploadedUrls.length > 0) {
+      if ((isPdf || isHeic) && uploadedUrls.length > 0) {
         setImagePreviewUrls(uploadedUrls);
       }
 
@@ -189,14 +208,7 @@ export default function ScanNota() {
         ocrEngine: ocrRes.ocrEngine || null,
         ocrConfidenceAvg: ocrRes.ocrConfidenceAvg ?? parsed?.ocrConfidenceAvg ?? null,
         ocrRawText: ocrRes.rawText || '',
-        items: detectedItems.map((item) => ({
-          itemName: item.itemName,
-          qty: parseQuantity(item.quantityRaw),
-          hargaBeli: item.hargaBeliSatuan,
-          diskon: item.diskon ?? null,
-          markupPercent: 0,
-          ocrConfidence: item.ocrConfidence ?? null,
-        })),
+        items: detectedItems.map(buildReceiptItemPayload),
       });
 
       setReceipt(newReceipt);
@@ -225,11 +237,7 @@ export default function ScanNota() {
   const processAdditionalPage = useCallback(async (file) => {
     setToast(null);
     const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf');
-    if (!isPdf) {
-      const previewUrl = URL.createObjectURL(file);
-      blobUrlsRef.current.push(previewUrl);
-      setImagePreviewUrls((prev) => [...prev, previewUrl]);
-    }
+    const isHeic = /^image\/hei[cf]/i.test(file.type || '') || /\.hei[cf]$/i.test(file.name || '');
 
     setProcessingMessage('Memproses OCR halaman tambahan...');
     setIsProcessing(true);
@@ -251,8 +259,12 @@ export default function ScanNota() {
       for (const u of addedUrls) {
         await addReceiptImage(receipt.id, u);
       }
-      if (isPdf && addedUrls.length > 0) {
+      if (addedUrls.length > 0) {
         setImagePreviewUrls((prev) => [...prev, ...addedUrls]);
+      } else if (!isPdf && !isHeic) {
+        const previewUrl = URL.createObjectURL(file);
+        blobUrlsRef.current.push(previewUrl);
+        setImagePreviewUrls((prev) => [...prev, previewUrl]);
       }
 
       const detectedItems = ocrRes.parsedData?.items || [];
@@ -260,14 +272,7 @@ export default function ScanNota() {
       const newItems = [];
 
       for (const item of detectedItems) {
-        const result = await addItemToReceipt(receipt.id, {
-          itemName: item.itemName,
-          qty: parseQuantity(item.quantityRaw),
-          hargaBeli: item.hargaBeliSatuan,
-          diskon: item.diskon ?? null,
-          markupPercent: 0,
-          ocrConfidence: item.ocrConfidence ?? null,
-        });
+        const result = await addItemToReceipt(receipt.id, buildReceiptItemPayload(item));
         latestTotals = result.totals;
         newItems.push(result.item);
       }
@@ -282,6 +287,11 @@ export default function ScanNota() {
 
       if (detectedItems.length === 0) {
         showToast('info', 'Halaman tambahan tersimpan, namun tidak ada item baru yang terbaca otomatis. Tambahkan manual bila perlu.');
+      } else if (receipt.status === 'Terverifikasi') {
+        showToast(
+          'success',
+          `Halaman tambahan tersimpan, ${detectedItems.length} item baru ditambahkan. Periksa item lalu klik Simpan & Finalisasi agar masuk ke Daftar Produk.`
+        );
       } else {
         showToast('success', `Halaman tambahan tersimpan, ${detectedItems.length} item baru berhasil ditambahkan.`);
       }
@@ -501,6 +511,12 @@ export default function ScanNota() {
           onFileSelected={isAddingPage ? processAdditionalPage : processImage}
           onClose={handleCloseUpload}
           onInvalidFile={handleInvalidFile}
+          title={isAddingPage ? `Tambah Halaman Nota (Halaman ke-${imagePreviewUrls.length + 1})` : undefined}
+          subtitle={
+            isAddingPage
+              ? 'Pilih foto atau PDF lanjutan dari nota ini. Item baru akan otomatis ditambahkan ke tabel.'
+              : undefined
+          }
         />
       )}
 
@@ -578,7 +594,7 @@ export default function ScanNota() {
             onUploadUlang={handleUploadUlang}
             showUploadUlang={!isEditMode}
             onTambahHalaman={handleTambahHalaman}
-            showTambahHalaman={receipt.status !== 'Terverifikasi'}
+            showTambahHalaman={true}
             globalMargin={globalMarginInput}
             onGlobalMarginChange={setGlobalMarginInput}
             onSaveGlobalMargin={handleSaveGlobalMargin}
@@ -609,6 +625,9 @@ export default function ScanNota() {
             </div>
 
             <div className="verif-actions">
+              <button className="btn-animated btn-outline" onClick={() => setViewMode('verify')}>
+                Edit Nota
+              </button>
               <button className="btn-animated btn-primary" onClick={() => navigate('/audit-history')}>
                 Ke Audit History
               </button>

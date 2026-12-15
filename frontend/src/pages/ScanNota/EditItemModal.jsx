@@ -134,24 +134,26 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
     ? `Diskon untuk ${qtyForLabel} ${satuanKemasan.trim()} ini (opsional)`
     : 'Diskon (per baris nota, opsional)';
 
-  // Preview persis rumus backend (createItemSchema): hargaBeliNum (per kemasan) dikali qtyNum dulu, baru dibagi totalPieces.
+  // Preview persis rumus backend (createItemSchema): berlaku untuk semua item (pcs lepas maupun kemasan).
   // Presisi penuh (tidak dibulatkan di sini) — formatRupiah membulatkan saat ditampilkan.
   const showPreview =
-    useKemasan &&
-    kemasanReady &&
+    (!useKemasan || kemasanReady) &&
     hargaBeli !== '' &&
     !hargaBeliError &&
     qty !== '' &&
     !qtyError &&
-    !marginError &&
     !diskonError;
   let hargaBeliSatuanPreview = null;
   let hargaJualSatuanPreview = null;
+  let labaSatuanPreview = null;
   if (showPreview && totalPieces > 0) {
     const hargaBeliPerPcs = (hargaBeliNum * qtyNum) / totalPieces;
     const diskonPerPcs = diskonNum / totalPieces;
     hargaBeliSatuanPreview = hargaBeliPerPcs - diskonPerPcs;
-    hargaJualSatuanPreview = Math.round(hargaBeliSatuanPreview * (1 + markupNum / 100));
+    if (markupPercent !== '' && !marginError) {
+      hargaJualSatuanPreview = Math.round(hargaBeliSatuanPreview * (1 + markupNum / 100));
+      labaSatuanPreview = hargaJualSatuanPreview - hargaBeliSatuanPreview;
+    }
   }
 
   const handleSubmit = () => {
@@ -337,24 +339,35 @@ function EditItemForm({ item, itemIndex, onClose, onSave, isSaving }) {
         <div
           style={{
             background: '#FFF5F7',
-            borderRadius: '8px',
+            border: '1px solid #F7D6DD',
+            borderRadius: '10px',
             padding: '10px 12px',
             fontSize: '13px',
             color: '#4D4D4D',
             display: 'flex',
             flexDirection: 'column',
-            gap: '4px',
+            gap: '6px',
             overflowWrap: 'anywhere',
           }}
         >
-          <span>
-            → Harga Beli Satuan: <strong>{formatRupiah(hargaBeliSatuanPreview)} / pcs</strong>
-          </span>
-          <span>
-            → Harga Jual Satuan: <strong>{formatRupiah(hargaJualSatuanPreview)} / pcs</strong>
-          </span>
-          <span style={{ fontSize: '11px', color: '#999999' }}>
-            Angka inilah yang akan muncul di tabel Verifikasi, bukan angka per {satuanKemasan.trim() || 'kemasan'}.
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+            <div>
+              <div style={{ fontSize: '11px', color: '#8a8a8a', marginBottom: '2px' }}>Harga Beli / pcs</div>
+              <strong style={{ fontSize: '14px', color: '#333333' }}>
+                {formatRupiah(hargaBeliSatuanPreview)}
+              </strong>
+            </div>
+            <div>
+              <div style={{ fontSize: '11px', color: '#8a8a8a', marginBottom: '2px' }}>Harga Jual / pcs</div>
+              <strong style={{ fontSize: '14px', color: '#993556' }}>
+                {hargaJualSatuanPreview !== null ? formatRupiah(hargaJualSatuanPreview) : '-'}
+              </strong>
+            </div>
+          </div>
+          <span style={{ fontSize: '11px', color: '#8a8a8a' }}>
+            {labaSatuanPreview !== null
+              ? `Perkiraan laba: ${formatRupiah(labaSatuanPreview)} / pcs${kemasanReady ? ' · Angka per pcs ini yang masuk ke tabel Verifikasi.' : ''}`
+              : 'Isi Margin (%) yang valid untuk melihat perkiraan harga jual.'}
           </span>
         </div>
       )}

@@ -21,14 +21,20 @@ export default function NotaPreviewPanel({
           Nota Input{imageUrls.length > 1 ? ` (${imageUrls.length} halaman)` : ''}
         </h3>
         {imageUrls.length > 0 ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {imageUrls.map((url, idx) => (
-              <img
-                key={idx}
-                src={url}
-                alt={`Halaman nota ${idx + 1}`}
-                style={{ width: '100%', borderRadius: '12px', display: 'block', objectFit: 'cover' }}
-              />
+              <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {imageUrls.length > 1 && (
+                  <span style={{ fontSize: '12px', fontWeight: 600, color: '#8a8a8a' }}>
+                    Halaman {idx + 1}
+                  </span>
+                )}
+                <img
+                  src={url}
+                  alt={`Halaman nota ${idx + 1}`}
+                  style={{ width: '100%', borderRadius: '12px', display: 'block', objectFit: 'cover' }}
+                />
+              </div>
             ))}
           </div>
         ) : (

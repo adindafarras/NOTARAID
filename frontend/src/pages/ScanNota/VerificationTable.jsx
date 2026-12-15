@@ -59,7 +59,8 @@ export default function VerificationTable({
     hasItems && items.some((it) => it.ocrConfidence !== null && it.ocrConfidence !== undefined);
 
   return (
-    <div className="verif-table-wrapper">
+    <>
+      <div className="verif-table-wrapper">
       {hasItems ? (
         <table className="verif-table">
           <thead>
@@ -143,12 +144,13 @@ export default function VerificationTable({
           {editable && <><br />Tambahkan item secara manual lewat tombol di bawah.</>}
         </div>
       )}
+      </div>
 
       {editable && onAddItem && (
         <button type="button" className="btn-animated btn-outline verif-add-item-btn" onClick={onAddItem}>
           + Tambah Item
         </button>
       )}
-    </div>
+    </>
   );
 }
