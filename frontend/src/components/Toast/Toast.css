@@ -1,41 +1,65 @@
-/* Atas-tengah layar, muncul sekilas (lihat `duration` default di Toast.jsx)
-   — supaya user langsung lihat notifikasi sukses/error begitu sebuah aksi
-   (simpan, konfirmasi, dst.) selesai, tanpa menghalangi konten di tengah layar. */
+/* Atas-tengah layar: auto-tutup untuk info/success, tetap tampil sampai ditutup untuk error/warning. */
 .toast {
   position: fixed;
   top: 24px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
-  max-width: 420px;
+  max-width: 520px;
   width: calc(100% - 32px);
   border-radius: 14px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
   padding: 16px 18px;
   font-size: 14px;
   font-weight: 600;
+  line-height: 1.45;
   z-index: 100;
   animation: toast-pop-in 220ms cubic-bezier(0.25, 0.8, 0.4, 1);
 }
 
 /* Full warna soft per tipe (bukan lagi putih + garis kiri berwarna). */
 .toast--success { background: #DFF7D8; color: #236B18; }
-.toast--error { background: #FDE2E2; color: #B71C1C; }
+.toast--error { background: #FDE2E2; color: #B71C1C; border: 1px solid #F5A3A3; }
+.toast--warning { background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; }
 .toast--info { background: #FFE0E6; color: #8A3B4F; }
 
-.toast span {
+.toast-content {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.toast-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.toast-message {
+  font-size: 13.5px;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.toast-detail {
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.85;
+  word-break: break-word;
+  margin-top: 2px;
 }
 
 .toast-close {
   background: transparent;
   border: none;
-  font-size: 18px;
+  font-size: 20px;
   line-height: 1;
+  padding: 0 2px;
   color: inherit;
-  opacity: 0.6;
+  opacity: 0.85;
   cursor: pointer;
   flex-shrink: 0;
   transition: transform 150ms ease-in-out, opacity 150ms ease-in-out;

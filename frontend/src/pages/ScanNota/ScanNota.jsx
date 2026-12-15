@@ -14,6 +14,8 @@ import NotaPreviewPanel from './NotaPreviewPanel';
 import ReceiptInfoPanel from './ReceiptInfoPanel';
 import EditItemModal from './EditItemModal';
 import EditReceiptInfoModal from './EditReceiptInfoModal';
+import OcrQualityBanner from './OcrQualityBanner';
+import { buildUploadErrorToast } from '../../utils/uploadError';
 import {
   runOcr,
   createReceipt,
@@ -34,6 +36,24 @@ import './ScanNota.css';
 function parseQuantity(raw) {
   const n = parseFloat(String(raw).replace(',', '.'));
   return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
+// Konversi otomatis item berkemasan (mis. "1 BOX" + "(isi 24 PCS)") ke basis per-pcs
+// agar stok & harga jual satuan langsung akurat tanpa harus centang manual satu per satu.
+function buildReceiptItemPayload(item) {
+  const rawQty = parseQuantity(item.quantityRaw);
+  const isi = Number(item.isiPerSatuan) || 1;
+  const hasKemasan = Boolean(item.satuanKemasan) && isi > 1;
+  return {
+    itemName: item.itemName,
+    qty: hasKemasan ? Math.round(rawQty * isi) : rawQty,
+    hargaBeli: hasKemasan ? item.hargaBeliSatuan / isi : item.hargaBeliSatuan,
+    diskon: item.diskon ?? null,
+    markupPercent: 0,
+    satuanKemasan: hasKemasan ? item.satuanKemasan : '',
+    isiPerSatuan: hasKemasan ? isi : 1,
+    ocrConfidence: item.ocrConfidence ?? null,
+  };
 }
 
 function formatRupiah(value) {
@@ -98,8 +118,8 @@ export default function ScanNota() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeletingReceipt, setIsDeletingReceipt] = useState(false);
 
-  const showToast = useCallback((type, message) => {
-    setToast({ type, message });
+  const showToast = useCallback((type, message, extra = {}) => {
+    setToast({ type, message, ...extra });
   }, []);
 
   // Mode edit (dari Audit History/Dashboard): load nota lewat :id, skip alur upload/OCR, langsung ke Verifikasi.
@@ -139,19 +159,36 @@ export default function ScanNota() {
   }, []);
 
   const processImage = useCallback(async (file) => {
-    const previewUrl = URL.createObjectURL(file);
-    blobUrlsRef.current.push(previewUrl);
-    setImagePreviewUrls([previewUrl]);
+    setToast(null);
+    const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf');
+    const isHeic = /^image\/hei[cf]/i.test(file.type || '') || /\.hei[cf]$/i.test(file.name || '');
+    if (!isPdf && !isHeic) {
+      const previewUrl = URL.createObjectURL(file);
+      blobUrlsRef.current.push(previewUrl);
+      setImagePreviewUrls([previewUrl]);
+    } else {
+      setImagePreviewUrls([]);
+    }
 
-    setProcessingMessage('Memproses OCR nota...');
+    setProcessingMessage(isPdf ? 'Memproses OCR PDF nota...' : 'Memproses OCR nota...');
     setIsProcessing(true);
     try {
       const ocrRes = await runOcr(file);
 
       if (!ocrRes.success) {
-        showToast('error', ocrRes.message || 'Gagal memproses nota. Silakan coba lagi.');
+        setToast(buildUploadErrorToast({ ocrRes, isPdf }));
         setViewMode('upload');
         return;
+      }
+
+      const uploadedUrls =
+        Array.isArray(ocrRes.imageUrls) && ocrRes.imageUrls.length > 0
+          ? ocrRes.imageUrls
+          : ocrRes.imageUrl
+            ? [ocrRes.imageUrl]
+            : [];
+      if ((isPdf || isHeic) && uploadedUrls.length > 0) {
+        setImagePreviewUrls(uploadedUrls);
       }
 
       const parsed = ocrRes.parsedData;
@@ -167,14 +204,11 @@ export default function ScanNota() {
       const newReceipt = await createReceipt({
         date: parsed?.date,
         supplierName: parsed?.supplierName,
-        imageUrl: ocrRes.imageUrl || '',
-        items: detectedItems.map((item) => ({
-          itemName: item.itemName,
-          qty: parseQuantity(item.quantityRaw),
-          hargaBeli: item.hargaBeliSatuan,
-          diskon: item.diskon ?? null,
-          markupPercent: 0,
-        })),
+        imageUrls: uploadedUrls,
+        ocrEngine: ocrRes.ocrEngine || null,
+        ocrConfidenceAvg: ocrRes.ocrConfidenceAvg ?? parsed?.ocrConfidenceAvg ?? null,
+        ocrRawText: ocrRes.rawText || '',
+        items: detectedItems.map(buildReceiptItemPayload),
       });
 
       setReceipt(newReceipt);
@@ -190,19 +224,20 @@ export default function ScanNota() {
         showToast('success', `Draft tersimpan, ${detectedItems.length} item berhasil terbaca. Periksa & centang tiap item sebelum finalisasi.`);
       }
     } catch (err) {
-      showToast('error', err.response?.data?.message || 'Gagal terhubung ke server. Silakan coba lagi.');
+      console.error('[ScanNota] Gagal upload/OCR:', err);
+      setToast(buildUploadErrorToast({ err, isPdf }));
       setViewMode('upload');
     } finally {
       setIsProcessing(false);
     }
   }, [showToast]);
 
-  // Foto halaman ke-2 dst. dari nota yang sama: OCR ulang, foto ditambahkan ke imageUrls, item hasil bacaan
+  // Foto/PDF halaman ke-2 dst. dari nota yang sama: OCR ulang, halaman ditambahkan ke imageUrls, item hasil bacaan
   // digabung ke items yang sudah ada (form Verifikasi tetap satu — bukan wizard per-halaman terpisah).
   const processAdditionalPage = useCallback(async (file) => {
-    const previewUrl = URL.createObjectURL(file);
-    blobUrlsRef.current.push(previewUrl);
-    setImagePreviewUrls((prev) => [...prev, previewUrl]);
+    setToast(null);
+    const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf');
+    const isHeic = /^image\/hei[cf]/i.test(file.type || '') || /\.hei[cf]$/i.test(file.name || '');
 
     setProcessingMessage('Memproses OCR halaman tambahan...');
     setIsProcessing(true);
@@ -210,12 +245,26 @@ export default function ScanNota() {
       const ocrRes = await runOcr(file);
 
       if (!ocrRes.success) {
-        showToast('error', ocrRes.message || 'Gagal memproses halaman tambahan. Silakan coba lagi.');
+        setToast(buildUploadErrorToast({ ocrRes, isPdf }));
         return;
       }
 
-      if (ocrRes.imageUrl) {
-        await addReceiptImage(receipt.id, ocrRes.imageUrl);
+      const addedUrls =
+        Array.isArray(ocrRes.imageUrls) && ocrRes.imageUrls.length > 0
+          ? ocrRes.imageUrls
+          : ocrRes.imageUrl
+            ? [ocrRes.imageUrl]
+            : [];
+
+      for (const u of addedUrls) {
+        await addReceiptImage(receipt.id, u);
+      }
+      if (addedUrls.length > 0) {
+        setImagePreviewUrls((prev) => [...prev, ...addedUrls]);
+      } else if (!isPdf && !isHeic) {
+        const previewUrl = URL.createObjectURL(file);
+        blobUrlsRef.current.push(previewUrl);
+        setImagePreviewUrls((prev) => [...prev, previewUrl]);
       }
 
       const detectedItems = ocrRes.parsedData?.items || [];
@@ -223,13 +272,7 @@ export default function ScanNota() {
       const newItems = [];
 
       for (const item of detectedItems) {
-        const result = await addItemToReceipt(receipt.id, {
-          itemName: item.itemName,
-          qty: parseQuantity(item.quantityRaw),
-          hargaBeli: item.hargaBeliSatuan,
-          diskon: item.diskon ?? null,
-          markupPercent: 0,
-        });
+        const result = await addItemToReceipt(receipt.id, buildReceiptItemPayload(item));
         latestTotals = result.totals;
         newItems.push(result.item);
       }
@@ -239,16 +282,22 @@ export default function ScanNota() {
         totalBelanja: latestTotals.totalBelanja,
         totalPotensiLaba: latestTotals.totalPotensiLaba,
         items: [...prev.items, ...newItems],
-        imageUrls: [...getImageUrls(prev), ocrRes.imageUrl].filter(Boolean),
+        imageUrls: [...getImageUrls(prev), ...addedUrls].filter(Boolean),
       }));
 
       if (detectedItems.length === 0) {
         showToast('info', 'Halaman tambahan tersimpan, namun tidak ada item baru yang terbaca otomatis. Tambahkan manual bila perlu.');
+      } else if (receipt.status === 'Terverifikasi') {
+        showToast(
+          'success',
+          `Halaman tambahan tersimpan, ${detectedItems.length} item baru ditambahkan. Periksa item lalu klik Simpan & Finalisasi agar masuk ke Daftar Produk.`
+        );
       } else {
         showToast('success', `Halaman tambahan tersimpan, ${detectedItems.length} item baru berhasil ditambahkan.`);
       }
     } catch (err) {
-      showToast('error', err.response?.data?.message || 'Gagal memproses halaman tambahan. Silakan coba lagi.');
+      console.error('[ScanNota] Gagal upload/OCR halaman tambahan:', err);
+      setToast(buildUploadErrorToast({ err, isPdf }));
     } finally {
       setIsProcessing(false);
       setIsAddingPage(false);
@@ -288,7 +337,8 @@ export default function ScanNota() {
       setViewMode('start');
     }
   };
-  const handleInvalidFile = (message) => showToast('error', message);
+  const handleInvalidFile = (message, title = 'File Nota Tidak Bisa Dibaca') =>
+    showToast('error', message, { title, persistent: true });
 
   // items = array embedded; identitas baris = posisi index. index null saat "+ Tambah Item".
   const handleEditItem = (item, index) => setEditingItem({ item, index });
@@ -342,6 +392,10 @@ export default function ScanNota() {
   const handleSaveGlobalMargin = async () => {
     const markupPercent = Number(globalMarginInput);
     if (globalMarginInput === '' || Number.isNaN(markupPercent)) return;
+    if (markupPercent < 0 || markupPercent > 100) {
+      showToast('error', 'Margin harus antara 0% – 100%.', { persistent: true });
+      return;
+    }
 
     setIsSavingGlobalMargin(true);
     try {
@@ -457,6 +511,12 @@ export default function ScanNota() {
           onFileSelected={isAddingPage ? processAdditionalPage : processImage}
           onClose={handleCloseUpload}
           onInvalidFile={handleInvalidFile}
+          title={isAddingPage ? `Tambah Halaman Nota (Halaman ke-${imagePreviewUrls.length + 1})` : undefined}
+          subtitle={
+            isAddingPage
+              ? 'Pilih foto atau PDF lanjutan dari nota ini. Item baru akan otomatis ditambahkan ke tabel.'
+              : undefined
+          }
         />
       )}
 
@@ -473,6 +533,8 @@ export default function ScanNota() {
                 {receipt.status === 'Terverifikasi' ? 'Terverifikasi' : 'Belum Diverifikasi'}
               </span>
             </div>
+
+            <OcrQualityBanner receipt={receipt} />
 
             <ReceiptInfoPanel
               supplierName={receipt.supplierName}
@@ -532,7 +594,7 @@ export default function ScanNota() {
             onUploadUlang={handleUploadUlang}
             showUploadUlang={!isEditMode}
             onTambahHalaman={handleTambahHalaman}
-            showTambahHalaman={receipt.status !== 'Terverifikasi'}
+            showTambahHalaman={true}
             globalMargin={globalMarginInput}
             onGlobalMarginChange={setGlobalMarginInput}
             onSaveGlobalMargin={handleSaveGlobalMargin}
@@ -563,6 +625,9 @@ export default function ScanNota() {
             </div>
 
             <div className="verif-actions">
+              <button className="btn-animated btn-outline" onClick={() => setViewMode('verify')}>
+                Edit Nota
+              </button>
               <button className="btn-animated btn-primary" onClick={() => navigate('/audit-history')}>
                 Ke Audit History
               </button>

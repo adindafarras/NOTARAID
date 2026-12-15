@@ -34,11 +34,11 @@ async function main() {
   const uid = userRecord.uid;
   console.log(`Akun: ${email} (uid: ${uid})`);
 
-  const receipts = await firestoreService.getAllVerifiedReceipts(uid);
+  const receipts = await firestoreService.getAllVerifiedReceipts(uid, { includeSynthetic: true });
   const synthetic = receipts.filter((r) => {
     const isPngImage = Array.isArray(r.imageUrls) && r.imageUrls.length === 1 && /\.png$/i.test(r.imageUrls[0]);
     const isFromRun = typeof r.createdAt === 'string' && r.createdAt >= fromDateISO;
-    return isPngImage && isFromRun;
+    return r.isSynthetic === true || (isPngImage && isFromRun);
   });
 
   console.log(`Total nota terverifikasi: ${receipts.length}`);
@@ -53,7 +53,9 @@ async function main() {
 
   let deleted = 0;
   for (const r of synthetic) {
-    await deleteStorageImage(r.imageUrls[0]);
+    if (r.imageUrls && r.imageUrls[0]) {
+      await deleteStorageImage(r.imageUrls[0]);
+    }
     await db.collection('receipts').doc(r.id).delete();
     deleted += 1;
     if (deleted % 100 === 0) console.log(`  progress: ${deleted}/${synthetic.length}`);

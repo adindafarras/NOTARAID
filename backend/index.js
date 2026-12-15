@@ -162,10 +162,14 @@ app.patch('/api/receipts/:id/supplier', async (req, res) => {
 });
 
 // Tambah satu foto halaman lanjutan ke nota (nota 2+ halaman) — dipanggil saat user scan/upload halaman tambahan
-// sebelum finalisasi, sementara item hasil OCR-nya ditambahkan terpisah lewat POST /api/receipts/:id/items.
+// baik sebelum finalisasi maupun saat edit nota yang sudah tersimpan/terverifikasi.
 app.patch('/api/receipts/:id/images', async (req, res) => {
   try {
-    const data = await firestoreService.addReceiptImage(req.user.uid, req.params.id, req.body.imageUrl);
+    const imageUrl = typeof req.body?.imageUrl === 'string' ? req.body.imageUrl.trim() : '';
+    if (!imageUrl) {
+      return res.status(400).json({ success: false, message: 'URL gambar nota wajib diisi.' });
+    }
+    const data = await firestoreService.addReceiptImage(req.user.uid, req.params.id, imageUrl);
     res.json({ success: true, data });
   } catch (e) { res.status(500).json({ success: false, message: e.message }); }
 });
