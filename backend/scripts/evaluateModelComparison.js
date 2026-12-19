@@ -1,11 +1,5 @@
-// Bandingkan evaluasi model regresi (MAE/MSE/R²) antara data PRODUKSI (nota asli + sintetis, sebagaimana
-// benar-benar dipakai fitur Grafik Potensi Laba di Dashboard) vs data ASLI SAJA (nota asli, disaring tanpa
-// mengubah/menghapus basis data produksi). Dipakai untuk Bab 3.8 skripsi (Tabel 3.21 & 3.22).
-//
-// Nota sintetis dikenali lewat heuristik YANG SAMA dengan deleteSyntheticReceipts.js: imageUrls berisi
-// tepat 1 URL berekstensi .png (nota asli hasil OCR kamera selalu .jpg/.jpeg) DAN createdAt >= cutoff
-// waktu augmentasi dijalankan.
-//
+// Bandingkan data asli dengan eksperimen yang menyertakan nota bertanda sintetis.
+// Dashboard operasional hanya memakai nota asli.
 // Harian & Mingguan (di-scope ke SATU bulan, sesuai desain fitur asli di predictController.js) dievaluasi
 // pada BULAN YANG SAMA untuk kedua dataset — bulan dengan jumlah NOTA ASLI terbanyak — supaya perbandingan
 // mengisolasi satu variabel saja (ada/tidaknya data sintetis pada bulan itu), bukan ikut membandingkan
@@ -37,17 +31,8 @@ function formatRupiah(value) {
 function escapeXml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
-function interpretR2(r2) {
-  if (r2 >= 0.7) return 'KUAT';
-  if (r2 >= 0.4) return 'SEDANG';
-  return 'LEMAH';
-}
-
-// Sama persis dengan deleteSyntheticReceipts.js: 1 foto .png + createdAt >= cutoff.
 function isSynthetic(r, fromDateISO) {
-  const isPngImage = Array.isArray(r.imageUrls) && r.imageUrls.length === 1 && /\.png$/i.test(r.imageUrls[0]);
-  const isFromRun = typeof r.createdAt === 'string' && r.createdAt >= fromDateISO;
-  return isPngImage && isFromRun;
+  return r.isSynthetic === true && r.createdAt >= fromDateISO;
 }
 
 // dailyData persis mengikuti buildDailyData() di evaluateModel.js / getPredictionLaba() di predictController.js,
@@ -185,13 +170,14 @@ async function main() {
   const uid = userRecord.uid;
   console.log(`Akun: ${email} (uid: ${uid})\n`);
 
-  const [allReceipts, allExpenses] = await Promise.all([
-    firestoreService.getAllVerifiedReceipts(uid),
+  const [rawReceipts, allExpenses] = await Promise.all([
+    firestoreService.getAllVerifiedReceipts(uid, { includeSynthetic: true }),
     firestoreService.getAllOperationalExpenses(uid),
   ]);
   const expenseMap = new Map(allExpenses.map((e) => [e.monthYear, e]));
 
-  const originalReceipts = allReceipts.filter((r) => !isSynthetic(r, fromDateISO));
+  const allReceipts = rawReceipts.filter(r => !r.isSynthetic || isSynthetic(r, fromDateISO));
+  const originalReceipts = allReceipts.filter(r => !r.isSynthetic);
   const syntheticCount = allReceipts.length - originalReceipts.length;
 
   console.log(`Total nota Terverifikasi (data produksi): ${allReceipts.length}`);

@@ -1,32 +1,9 @@
-.dp-page {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  width: 100%;
-  padding: 32px;
-  box-sizing: border-box;
-}
-
-@media (max-width: 1024px) {
-  .dp-page { padding: 24px; }
-}
-
-@media (max-width: 768px) {
-  .dp-page { padding: 20px 16px; }
-}
-
 /* ===== Toolbar: Search bar + Filter Kategori ===== */
 .dp-toolbar {
   display: flex;
   gap: 12px;
   align-items: center;
   width: 100%;
-}
-
-.dp-search-wrapper {
-  position: relative;
-  flex: 1;
-  min-width: 0;
 }
 
 .dp-filter-select {
@@ -73,33 +50,6 @@
   border-color: #F3B4C5;
 }
 
-.dp-search-icon {
-  position: absolute;
-  left: 16px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 16px;
-  height: 16px;
-  opacity: 0.5;
-  pointer-events: none;
-}
-
-.dp-search-input {
-  width: 100%;
-  padding: 12px 16px 12px 44px;
-  border: 2px solid #F7D6DD;
-  border-radius: 12px;
-  font-size: 14px;
-  font-family: inherit;
-  box-sizing: border-box;
-  outline: none;
-  transition: border-color 150ms ease-in-out;
-}
-
-.dp-search-input:focus {
-  border-color: #F3B4C5;
-}
-
 /* ===== Table (desktop) ===== */
 .dp-table-wrapper {
   width: 100%;
@@ -108,7 +58,7 @@
 
 .dp-table {
   width: 100%;
-  min-width: 560px;
+  min-width: 850px;
   border-collapse: collapse;
   font-size: 14px;
   /* table-layout: fixed + lebar kolom eksplisit di bawah — tanpa ini,
@@ -120,7 +70,7 @@
 
 .dp-table thead th {
   text-align: left;
-  padding: 14px 20px;
+  padding: 14px 12px;
   font-size: 13px;
   font-weight: 700;
   color: #4D4D4D;
@@ -129,26 +79,26 @@
 }
 
 .dp-table tbody td {
-  padding: 14px 20px;
+  padding: 14px 12px;
   border-top: 1px solid #FFECEE;
   white-space: nowrap;
 }
 
 .dp-table th:nth-child(1),
 .dp-table td:nth-child(1) {
-  width: 30%;
+  width: 23%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .dp-table th:nth-child(2),
 .dp-table td:nth-child(2) {
-  width: 18%;
+  width: 14%;
 }
 
 .dp-table th:nth-child(3),
 .dp-table td:nth-child(3) {
-  width: 15%;
+  width: 20%;
 }
 
 .dp-table th:nth-child(4),
@@ -158,27 +108,31 @@
 
 .dp-table th:nth-child(5),
 .dp-table td:nth-child(5) {
-  width: 12%;
+  width: 15%;
 }
 
 .dp-table th:nth-child(6),
 .dp-table td:nth-child(6) {
-  width: 10%;
+  width: 7%;
 }
 
-/* Nama Produk & Kategori rata kiri; Harga Beli/Harga Jual rata kanan;
-   Stok & Aksi ditengahkan. */
+.dp-table th:nth-child(7) { width: 6%; }
+
+.dp-table td.dp-invoice-price { white-space: normal; }
+
 .dp-table th:nth-child(3),
 .dp-table td:nth-child(3),
 .dp-table th:nth-child(4),
-.dp-table td:nth-child(4) {
+.dp-table td:nth-child(4),
+.dp-table th:nth-child(5),
+.dp-table td:nth-child(5) {
   text-align: right;
 }
 
-.dp-table th:nth-child(5),
-.dp-table td:nth-child(5),
 .dp-table th:nth-child(6),
-.dp-table td:nth-child(6) {
+.dp-table td:nth-child(6),
+.dp-table th:nth-child(7),
+.dp-table td:nth-child(7) {
   text-align: center;
 }
 

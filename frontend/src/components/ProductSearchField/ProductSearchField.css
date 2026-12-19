@@ -1,0 +1,46 @@
+/* Mengatur tampilan dan tata letak ProductSearchField. */
+.product-search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  border: 2px solid #F7D6DD;
+  border-radius: 12px;
+  background: #fff;
+  transition: border-color 150ms ease-in-out;
+}
+
+.product-search-field:focus-within {
+  border-color: #F3B4C5;
+}
+
+.product-search-field-icon {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.product-search-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 16px 12px 44px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.product-search-field button {
+  flex-shrink: 0;
+  margin-right: 6px;
+  padding: 6px 12px;
+  font-family: inherit;
+  white-space: nowrap;
+}

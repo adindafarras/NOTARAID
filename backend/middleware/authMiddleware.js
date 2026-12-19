@@ -12,27 +12,21 @@ const authMiddleware = async (req, res, next) => {
 
   const authHeader = req.headers.authorization;
 
-  // EventSource (SSE) bawaan browser tidak bisa menyetel header custom, jadi endpoint /events
-  // menerima token lewat query string sebagai jalur alternatif — tetap diverifikasi persis sama
-  // lewat Firebase Admin di bawah, cuma beda cara transportasinya.
-  const isSseRequest = req.path === '/events' && req.method === 'GET';
-  const queryToken = isSseRequest ? req.query.token : null;
-
-  if ((!authHeader || !authHeader.startsWith('Bearer ')) && !queryToken) {
+  if (!authHeader?.startsWith('Bearer ')) {
     return res.status(401).json({
       success: false,
       message: 'Akses ditolak. Token tidak ditemukan.',
     });
   }
 
-  const idToken = queryToken || authHeader.split('Bearer ')[1];
+  const idToken = authHeader.slice(7);
 
   try {
     const decodedToken = await admin.auth().verifyIdToken(idToken);
     req.user = decodedToken; // berisi uid, dipakai semua controller
     next();
   } catch (error) {
-    console.error('Verifikasi token gagal:', error.message);
+    console.error('Verifikasi token gagal:', error.code);
 
     if (error.code === 'auth/id-token-expired') {
       return res.status(401).json({

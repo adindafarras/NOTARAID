@@ -9,8 +9,13 @@ const api = axios.create({
 // Tempel token Firebase ke tiap request (auto-refresh hanya kalau mepet expired).
 api.interceptors.request.use(async (config) => {
   const user = auth.currentUser;
+  if (config.ownerUid && config.ownerUid !== user?.uid) throw new axios.Cancel("Akun berganti");
   if (user) {
     const token = await user.getIdToken();
+    if (auth.currentUser !== user || (config.ownerUid && config.ownerUid !== user.uid)) {
+      throw new axios.Cancel("Akun berganti");
+    }
+    config.ownerUid = user.uid;
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -18,13 +23,19 @@ api.interceptors.request.use(async (config) => {
 
 // Jaring pengaman kalau backend balikin 401: force-refresh token lalu retry sekali, atau logout.
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response.config.ownerUid && response.config.ownerUid !== auth.currentUser?.uid) {
+      throw new axios.Cancel("Akun berganti");
+    }
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
 
     if (
       error.response?.status === 401 &&
-      !originalRequest._retry &&
+      originalRequest?.ownerUid === auth.currentUser?.uid &&
+      originalRequest && !originalRequest._retry &&
       auth.currentUser
     ) {
       originalRequest._retry = true;
@@ -33,6 +44,7 @@ api.interceptors.response.use(
         originalRequest.headers.Authorization = `Bearer ${freshToken}`;
         return api(originalRequest);
       } catch (refreshError) {
+        if (originalRequest.ownerUid !== auth.currentUser?.uid) return Promise.reject(error);
         auth.signOut();
         window.location.href = "/login";
         return Promise.reject(refreshError);

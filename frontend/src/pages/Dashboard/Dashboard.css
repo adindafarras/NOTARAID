@@ -15,3 +15,304 @@
     margin-bottom: 8px;
   }
 }
+
+/* ===== Kartu Pergerakan dan Prediksi Laba Bulanan (Konsisten dengan SummaryCards & TransactionTable) ===== */
+.profit-card {
+  width: 100%;
+  background: #FFFFFF;
+  border: 2px solid #F7D6DD;
+  border-radius: 20px;
+  box-shadow: 4px 4px 4px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.profit-card-top {
+  padding: 24px 24px 18px;
+  border-bottom: 1px solid #FFECEE;
+}
+
+.profit-card-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.profit-pill-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.profit-pill-badge {
+  background: #F3B4C5;
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 4px 10px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.profit-pill-sub {
+  font-size: 12px;
+  color: #666666;
+  font-weight: 500;
+}
+
+.profit-card-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #000000;
+}
+
+.profit-card-desc {
+  margin: 0;
+  font-size: 13px;
+  color: #666666;
+  line-height: 1.5;
+  max-width: 680px;
+}
+
+.profit-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.profit-action-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.profit-retrain-btn {
+  background: #FFFFFF;
+  color: #E4536B;
+  border: 1.5px solid #F7D6DD;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.profit-retrain-btn:hover:not(:disabled) {
+  background: #FCECEF;
+  border-color: #E4536B;
+}
+
+.profit-retrain-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.profit-retrain-status {
+  font-size: 11.5px;
+  color: #15803D;
+  font-weight: 600;
+}
+
+.profit-retrain-status--err {
+  color: #DC2626;
+}
+
+.profit-explain-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #E4536B;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.profit-chart-body {
+  padding: 18px 24px 16px;
+}
+
+.profit-forecast-period {
+  margin: 0 0 12px;
+  color: #4B5563;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.profit-legend-bar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: #4B5563;
+}
+
+.profit-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profit-legend-line--solid {
+  width: 22px;
+  height: 2.5px;
+  background: #F3B4C5;
+  display: inline-block;
+}
+
+.profit-legend-line--dashed {
+  width: 22px;
+  height: 0;
+  border-top: 2px dashed #E4536B;
+  display: inline-block;
+}
+
+.profit-legend-hint {
+  color: #9CA3AF;
+  font-size: 12px;
+}
+
+.profit-canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: 290px;
+}
+
+/* Custom floating tooltip mirip mockup */
+.profit-tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: #FFFFFF;
+  border: 1.5px solid #F7D6DD;
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(17, 24, 39, 0.12);
+  padding: 14px 16px;
+  min-width: 230px;
+  max-width: 270px;
+  z-index: 20;
+  transition: opacity 120ms ease, left 100ms ease, top 100ms ease;
+}
+
+.profit-tooltip-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #9CA3AF;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.profit-tooltip-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #111827;
+  margin-bottom: 10px;
+}
+
+.profit-tooltip-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid #F3F4F6;
+}
+
+.profit-tooltip-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 12.5px;
+  color: #4B5563;
+}
+
+.profit-tooltip-val {
+  font-weight: 700;
+  color: #111827;
+}
+
+.profit-tooltip-val--ridge {
+  color: #E4536B;
+}
+
+.profit-tooltip-note {
+  margin-top: 10px;
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  color: #92400E;
+  line-height: 1.4;
+}
+
+.profit-card-footer {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  padding: 16px 24px 20px;
+  border-top: 1px solid #FFECEE;
+  background: #FFF9FA;
+}
+
+.profit-foot-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.profit-foot-num {
+  font-size: 11px;
+  font-weight: 700;
+  color: #E4536B;
+  margin-top: 2px;
+}
+
+.profit-foot-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #2D2D2D;
+  margin-bottom: 2px;
+}
+
+.profit-foot-text {
+  font-size: 11.5px;
+  color: #666666;
+  line-height: 1.45;
+}
+
+@media (max-width: 1024px) {
+  .profit-card-footer {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .profit-controls {
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .profit-card-top,
+  .profit-chart-body,
+  .profit-card-footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .profit-canvas-wrap {
+    height: 250px;
+  }
+}

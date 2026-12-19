@@ -26,10 +26,9 @@ const handleOCR = async (req, res) => {
       // PDF maupun HEIC dikonversi jadi gambar (PNG/JPEG) oleh ml-service agar preview tampil di semua browser.
       ocrResult = await extractTextFromDocument(buffer, { filename: originalname, mimetype });
       if (Array.isArray(ocrResult.pageImagesBase64) && ocrResult.pageImagesBase64.length > 0) {
-        const uploadMime = ocrResult.pageImageMime || (isHeic ? 'image/jpeg' : 'image/png');
         const uploaded = await Promise.all(
           ocrResult.pageImagesBase64.map((b64) =>
-            uploadReceiptImage(Buffer.from(b64, 'base64'), uploadMime)
+            uploadReceiptImage(Buffer.from(b64, 'base64'), req.user.uid)
           )
         );
         imageUrls = uploaded.filter(Boolean);
@@ -37,7 +36,7 @@ const handleOCR = async (req, res) => {
     } else {
       const [ocrOut, uploadedUrl] = await Promise.all([
         extractTextFromDocument(buffer, { filename: originalname, mimetype }),
-        uploadReceiptImage(buffer, mimetype),
+        uploadReceiptImage(buffer, req.user.uid),
       ]);
       ocrResult = ocrOut;
       if (uploadedUrl) imageUrls = [uploadedUrl];
@@ -46,12 +45,11 @@ const handleOCR = async (req, res) => {
     const imageUrl = imageUrls[0] || null;
 
     if (!ocrResult.success) {
-      if (ocrResult.errorDetail) {
-        console.warn('[ocrController] Gagal OCR:', ocrResult.errorDetail);
-      }
+      const errorCategory = ocrResult.errorCategory || 'SERVER';
+      console.warn('[ocrController] Gagal OCR', { errorCategory });
       return res.status(200).json({
         success: false,
-        errorCategory: ocrResult.errorCategory || 'SERVER',
+        errorCategory,
         message: ocrResult.error || 'Terjadi kendala saat memproses nota. Silakan coba unggah kembali.',
         parsedData: getEmptyParsedData(),
         imageUrl,
@@ -92,13 +90,14 @@ const handleOCR = async (req, res) => {
       ocrConfidenceAvg,
     });
   } catch (error) {
-    console.error('[ocrController] Error:', error);
     const isNetwork =
       ['ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'ECONNRESET'].includes(error.code) ||
       /network|timeout|socket|fetch failed/i.test(error.message || '');
+    const errorCategory = isNetwork ? 'NETWORK' : 'SERVER';
+    console.error('[ocrController] Pemrosesan nota gagal', { errorCategory });
     return res.status(500).json({
       success: false,
-      errorCategory: isNetwork ? 'NETWORK' : 'SERVER',
+      errorCategory,
       message: isNetwork
         ? 'Gagal terhubung saat mengunggah nota. Periksa koneksi internet Anda lalu coba lagi.'
         : 'Terjadi kendala saat memproses nota. Silakan coba unggah kembali.',

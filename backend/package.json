@@ -4,10 +4,13 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test tests/*.test.js",
     "test:parser": "node tests/parser.test.js",
+    "test:mutations": "node --test tests/mutations.test.js",
     "start": "node index.js",
-    "dev": "nodemon index.js"
+    "dev": "nodemon index.js",
+    "worker:marketplace": "node scripts/marketplaceWorker.js",
+    "worker:test-apify": "node scripts/marketplaceWorker.js --test-apify"
   },
   "keywords": [],
   "author": "",
@@ -17,7 +20,6 @@
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "firebase": "^12.14.0",
     "firebase-admin": "^10.3.0",
     "multer": "^2.2.0",
     "sharp": "^0.35.3",

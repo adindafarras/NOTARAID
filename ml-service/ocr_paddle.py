@@ -80,6 +80,9 @@ def is_heic_input(file_bytes: bytes, filename: str = "", mimetype: str = "") -> 
 
 def _render_pdf_page_to_bgr(page: Any, dpi: int = 160) -> np.ndarray:
     """Render satu halaman PDF PyMuPDF menjadi array gambar BGR."""
+    # Tolak dimensi ekstrem sebelum alokasi bitmap.
+    if page.rect.width * page.rect.height * (dpi / 72) ** 2 > 25000000:
+        raise ValueError("Resolusi halaman PDF terlalu besar.")
     pix = page.get_pixmap(dpi=dpi)
     img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
     if pix.n == 4:
@@ -504,6 +507,8 @@ def process_document(file_bytes: bytes, filename: str = "", mimetype: str = "") 
             if doc.needs_pass:
                 raise ValueError("File PDF terkunci kata sandi. Buka kuncinya dulu sebelum diunggah.")
             page_count = len(doc)
+            if page_count > 50:
+                raise ValueError("PDF maksimal 50 halaman per unggahan.")
             if page_count == 0:
                 raise ValueError("File PDF kosong dan tidak memiliki halaman.")
 

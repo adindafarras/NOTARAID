@@ -1,44 +1,46 @@
 // Terima notifikasi push "data berubah" dari server lewat Server-Sent Events (SSE), supaya perubahan
 // yang dibuat di device/tab lain pada akun yang sama langsung tercermin di sini tanpa refresh manual
-// (lihat NF-03). Satu koneksi EventSource dipakai bersama untuk seluruh aplikasi (bukan per-halaman)
+// (lihat NF-03). Satu koneksi SSE dipakai bersama untuk seluruh aplikasi (bukan per-halaman)
 // supaya tidak membuka banyak koneksi paralel ke server. Terhubung ke: context/AuthContext.jsx (init),
 // halaman-halaman yang fetch data (subscribe lewat onDataChanged).
 import { auth } from '../firebaseConfig';
 import api from './api';
 
-let eventSource = null;
+let connection;
 const listeners = new Set();
 
-async function connect() {
-  if (eventSource) return;
-  const user = auth.currentUser;
-  if (!user) return;
-
-  // EventSource bawaan browser tidak bisa menyetel header Authorization, jadi token dikirim lewat
-  // query string — tetap diverifikasi via Firebase Admin persis sama seperti request axios biasa
-  // (lihat middleware/authMiddleware.js, jalur khusus untuk GET /events).
-  const token = await user.getIdToken();
-  const base = api.defaults.baseURL || '';
-  const url = `${base}/events?token=${encodeURIComponent(token)}`;
-
-  eventSource = new EventSource(url);
-  eventSource.addEventListener('data-changed', () => {
-    listeners.forEach((cb) => cb());
-  });
-  // Tidak perlu penanganan manual di sini — EventSource otomatis reconnect sendiri kalau koneksi putus.
-}
-
-function disconnect() {
-  if (eventSource) {
-    eventSource.close();
-    eventSource = null;
+// fetch mendukung header otorisasi. Baca per baris karena pesan SSE dapat terpecah.
+async function connect(user, signal) {
+  while (!signal.aborted && auth.currentUser === user) {
+    try {
+      const token = await user.getIdToken();
+      const response = await fetch(`${api.defaults.baseURL || ''}/events`, {
+        signal, headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok || !response.body) throw new Error('SSE tidak tersedia');
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let pending = '';
+      while (!signal.aborted) {
+        const { done, value } = await reader.read();
+        if (done || signal.aborted) break;
+        const lines = (pending + value).split('\n');
+        pending = lines.pop();
+        for (const line of lines) {
+          if (line.trim() === 'event: data-changed') listeners.forEach(cb => cb());
+        }
+      }
+    } catch {
+      if (signal.aborted) return;
+    }
+    if (!signal.aborted) await new Promise(resolve => setTimeout(resolve, 4000));
   }
 }
 
-// Dipanggil sekali di AuthContext mengikuti status login (true saat login, false saat logout).
 export function initLiveSync(isLoggedIn) {
-  if (isLoggedIn) connect();
-  else disconnect();
+  connection?.abort();
+  if (!isLoggedIn || !auth.currentUser) return;
+  connection = new AbortController();
+  connect(auth.currentUser, connection.signal);
 }
 
 // Dipanggil tiap halaman yang mau ikut auto-refresh saat ada perubahan data lintas device/tab.

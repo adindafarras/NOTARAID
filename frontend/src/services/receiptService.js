@@ -58,23 +58,31 @@ export async function getReceipt(receiptId) {
 }
 
 // Hapus seluruh nota (beda dari deleteReceiptItem yang cuma hapus satu baris).
-export async function deleteReceipt(receiptId) {
-  const res = await api.delete(`/receipts/${receiptId}`);
+export async function deleteReceipt(receiptId, { skipStockAdjustment = false } = {}) {
+  const res = await api.delete(`/receipts/${receiptId}`, { params: { skipStockAdjustment: skipStockAdjustment || undefined } });
   return res.data.data;
 }
 
-export async function updateItemMargin(receiptId, itemIndex, markupPercent) {
-  const res = await api.patch(`/receipts/${receiptId}/items/${itemIndex}/margin`, { markupPercent });
+export async function updateItemMargin(receiptId, itemIndex, markupPercent, meta = {}) {
+  const res = await api.patch(`/receipts/${receiptId}/items/${itemIndex}/margin`, {
+    markupPercent,
+    ...(meta.marginRekomendasi !== undefined ? { marginRekomendasi: meta.marginRekomendasi } : {}),
+    ...(meta.sumberMargin ? { sumberMargin: meta.sumberMargin } : {}),
+  });
   return res.data.data;
 }
 
-export async function updateReceiptItem(receiptId, itemIndex, itemData) {
-  const res = await api.patch(`/receipts/${receiptId}/items/${itemIndex}`, itemData);
+export async function updateReceiptItem(receiptId, itemIndex, itemData, { skipStockAdjustment = false } = {}) {
+  const res = await api.patch(`/receipts/${receiptId}/items/${itemIndex}`, itemData, {
+    params: { skipStockAdjustment: skipStockAdjustment || undefined },
+  });
   return res.data.data;
 }
 
-export async function deleteReceiptItem(receiptId, itemIndex) {
-  const res = await api.delete(`/receipts/${receiptId}/items/${itemIndex}`);
+export async function deleteReceiptItem(receiptId, itemIndex, { skipStockAdjustment = false } = {}) {
+  const res = await api.delete(`/receipts/${receiptId}/items/${itemIndex}`, {
+    params: { skipStockAdjustment: skipStockAdjustment || undefined },
+  });
   return res.data.data;
 }
 

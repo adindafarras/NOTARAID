@@ -1,4 +1,4 @@
-// 4 kartu ringkasan Dashboard (HPP/Potensi Laba/Kerugian Kadaluarsa/Jumlah Nota). Terhubung ke: services/api.js, context/MonthContext.jsx, components/InfoTooltip/InfoTooltip.jsx
+// 4 kartu ringkasan Dashboard (HPP/Potensi Laba/Kerugian Kadaluarsa/Jumlah Nota). Terhubung ke: services/api.js, context/MonthContext.js, components/InfoTooltip/InfoTooltip.jsx
 import { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { onDataChanged } from '../../services/liveSync';
@@ -31,7 +31,7 @@ function SummaryCards() {
         setCards(res.data.data.cards);
         setError(null);
       } catch (err) {
-        console.error('Gagal mengambil ringkasan audit:', err);
+        console.error('Gagal mengambil ringkasan audit:', err.response?.status || err.code);
         setError('Gagal memuat ringkasan.');
       } finally {
         setIsLoading(false);

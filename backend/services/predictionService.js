@@ -251,16 +251,11 @@ function generateFutureLabels(periodData, periodType, count) {
     }
   } else if (periodType === 'weekly') {
     // lastKey format: "YYYY-MM-M<1-4>". Lewat Minggu4 -> lompat ke Minggu1 bulan berikutnya.
-    const [yearMonth, wPart] = lastKey.split('-M');
-    let [y, m] = yearMonth.split('-').map(Number);
+    const [, wPart] = lastKey.split('-M');
     let w = Number(wPart);
     for (let i = 0; i < count; i++) {
       w += 1;
-      if (w > 4) {
-        w = 1;
-        m += 1;
-        if (m > 12) { m = 1; y += 1; }
-      }
+      if (w > 4) w = 1;
       labels.push(`Minggu ${w}`);
     }
   }

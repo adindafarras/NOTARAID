@@ -153,9 +153,10 @@
 }
 
 .verif-table {
-  --verif-name-col-w: 180px;
+  --verif-no-col-w: 44px;
+  --verif-name-col-w: 185px;
   width: 100%;
-  min-width: 560px;
+  min-width: 780px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 14px;
@@ -239,10 +240,20 @@
    tetap terlihat saat scroll ke kanan, Aksi tetap terjangkau tanpa scroll
    balik. `left` kolom Kuantitas memakai CSS variable yang persis sama dengan
    lebar kolom Nama Produk supaya menempel tepat di sebelahnya, bukan numpuk. ===== */
+.verif-th-no,
+.verif-td-no {
+  position: sticky;
+  left: 0;
+  width: var(--verif-no-col-w);
+  min-width: var(--verif-no-col-w);
+  max-width: var(--verif-no-col-w);
+  text-align: center;
+}
+
 .verif-th-name,
 .verif-td-name {
   position: sticky;
-  left: 0;
+  left: var(--verif-no-col-w);
   width: var(--verif-name-col-w);
   min-width: var(--verif-name-col-w);
   max-width: var(--verif-name-col-w);
@@ -258,7 +269,7 @@
 .verif-th-qty,
 .verif-td-qty {
   position: sticky;
-  left: var(--verif-name-col-w);
+  left: calc(var(--verif-no-col-w) + var(--verif-name-col-w));
   text-align: center;
   box-shadow: inset -1px 0 0 #FFECEE;
 }
@@ -267,11 +278,21 @@
 .verif-td-aksi {
   position: sticky;
   right: 0;
+  width: 76px;
+  min-width: 76px;
+  text-align: center;
   box-shadow: inset 1px 0 0 #FFECEE;
+}
+
+.verif-th-profit,
+.verif-td-profit {
+  min-width: 118px;
+  padding-right: 16px;
 }
 
 /* Specificity (0,2,2) supaya selalu lebih tinggi dari `.verif-table thead th` (0,1,2)
    dan sel header sticky tetap berada di atas header kolom lain yang ikut discroll. */
+.verif-table thead th.verif-th-no,
 .verif-table thead th.verif-th-name,
 .verif-table thead th.verif-th-qty,
 .verif-table thead th.verif-th-aksi {
@@ -286,7 +307,8 @@
    dulu TIDAK py transition sama sekali, jadi warnanya SNAP instan sementara
    <tr> di sekitarnya fade 150ms (lihat .verif-row transition) — dua
    kecepatan beda itu yang keliatan "kepisah". Disamakan durasinya di sini,
-   seluruh baris (termasuk 3 kolom sticky) sekarang fade BARENG. */
+   seluruh baris (termasuk kolom sticky) sekarang fade BARENG. */
+.verif-td-no,
 .verif-td-name,
 .verif-td-qty,
 .verif-td-aksi {
@@ -295,18 +317,21 @@
   transition: background 150ms ease-in-out;
 }
 
+.verif-row:hover .verif-td-no,
 .verif-row:hover .verif-td-name,
 .verif-row:hover .verif-td-qty,
 .verif-row:hover .verif-td-aksi {
   background: #FCECEF;
 }
 
+.verif-row--warning .verif-td-no,
 .verif-row--warning .verif-td-name,
 .verif-row--warning .verif-td-qty,
 .verif-row--warning .verif-td-aksi {
   background: #FFF6E0;
 }
 
+.verif-row--warning:hover .verif-td-no,
 .verif-row--warning:hover .verif-td-name,
 .verif-row--warning:hover .verif-td-qty,
 .verif-row--warning:hover .verif-td-aksi {
@@ -373,10 +398,23 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  background: #FFE0E6;
+  background: #FFF0F3;
+  border: 1px solid #F7D6DD;
   border-radius: 14px;
   padding: 16px 20px;
   margin-top: 16px;
+}
+
+.verif-total-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #374151;
+}
+
+.verif-total-amount {
+  font-size: 20px;
+  font-weight: 800;
+  color: #B84A6E;
 }
 
 .verif-actions {
@@ -775,6 +813,369 @@
   }
 
   .ocr-quality-stat + .ocr-quality-stat {
+    border-left: none;
+    border-top: 1px solid #FCECEF;
+  }
+}
+
+/* ===== Header Verifikasi, Model Aktif Badge & Banner Rekomendasi Margin AI ===== */
+.verif-card-header-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.verif-card-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #6B7280;
+}
+
+.verif-model-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.verif-model-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: #FFF9FA;
+  border: 1.5px solid #F7D6DD;
+  border-radius: 12px;
+  padding: 8px 14px;
+  flex-shrink: 0;
+}
+
+.verif-retrain-btn {
+  background: #FFFFFF;
+  color: #993556;
+  border: 1.5px solid #F3D5DE;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.verif-retrain-btn:hover:not(:disabled) {
+  background: #FCECEF;
+  border-color: #B84A6E;
+}
+
+.verif-retrain-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.verif-model-badge-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #FCECEF;
+  color: #993556;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+}
+
+.verif-model-badge-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #9CA3AF;
+}
+
+.verif-model-badge-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1F2937;
+}
+
+.margin-ai-banner {
+  border: 1.5px solid #F7D6DD;
+  border-radius: 14px;
+  background: #FFF9FA;
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.margin-ai-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  flex-wrap: wrap;
+}
+
+.margin-ai-banner-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: 1;
+  min-width: 240px;
+}
+
+.margin-ai-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #FCECEF;
+  color: #B84A6E;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.margin-ai-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1F2937;
+}
+
+.margin-ai-apply-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #B84A6E;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 10px;
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.margin-ai-apply-all-btn:hover:not(:disabled) {
+  background: #993556;
+}
+
+.margin-ai-apply-all-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.margin-ai-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  border-top: 1px solid #F7D6DD;
+  background: #FFFFFF;
+}
+
+.margin-ai-stat {
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.margin-ai-stat + .margin-ai-stat {
+  border-left: 1px solid #FCECEF;
+}
+
+.margin-ai-stat-label {
+  font-size: 11px;
+  color: #6B7280;
+}
+
+.margin-ai-stat-val {
+  font-size: 13px;
+  font-weight: 700;
+  color: #111827;
+}
+
+/* ===== Kolom Nomor, Meta OCR Inline, Margin Pill, Kartu Rekomendasi AI & Profit ===== */
+.verif-th-no,
+.verif-td-no {
+  color: #6B7280;
+  font-weight: 600;
+}
+
+.verif-item-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+}
+
+.verif-ocr-mini {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.verif-ocr-mini--ok {
+  background: #ECFDF5;
+  color: #065F46;
+}
+
+.verif-ocr-mini--checked {
+  background: #F0FDF4;
+  color: #166534;
+}
+
+.verif-ocr-mini--warn {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.verif-ocr-mini-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #92400E;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.verif-margin-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  padding: 3px 6px;
+  border-radius: 6px;
+  color: #B84A6E;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.verif-margin-pill-btn:hover {
+  background: #FCECEF;
+}
+
+.verif-margin-pencil {
+  width: 12px;
+  height: 12px;
+  opacity: 0.75;
+}
+
+.verif-margin-plain {
+  font-weight: 700;
+  color: #374151;
+}
+
+.verif-ai-card {
+  min-width: 145px;
+  background: #FFF9FA;
+  border: 1.5px solid #F7D6DD;
+  border-radius: 10px;
+  padding: 8px 10px;
+  transition: all 180ms ease;
+}
+
+.verif-ai-card--applied {
+  background: #ECFDF5;
+  border-color: #86EFAC;
+}
+
+.verif-ai-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.verif-ai-pct {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #993556;
+  line-height: 1.1;
+}
+
+.verif-ai-card--applied .verif-ai-pct {
+  color: #166534;
+}
+
+.verif-ai-conf {
+  font-size: 10.5px;
+  color: #6B7280;
+  margin-top: 2px;
+}
+
+.verif-ai-use-btn {
+  background: #FFFFFF;
+  color: #374151;
+  border: 1px solid #E5E7EB;
+  border-radius: 7px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.verif-ai-use-btn:hover:not(:disabled) {
+  border-color: #B84A6E;
+  color: #993556;
+  background: #FFF0F4;
+}
+
+.verif-ai-check-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #DCFCE7;
+  color: #15803D;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.verif-ai-bar {
+  margin-top: 7px;
+  width: 100%;
+  height: 3.5px;
+  background: #F3D5DE;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.verif-ai-card--applied .verif-ai-bar {
+  background: #BBF7D0;
+}
+
+.verif-ai-bar-fill {
+  height: 100%;
+  background: #B84A6E;
+  border-radius: 999px;
+}
+
+.verif-ai-card--applied .verif-ai-bar-fill {
+  background: #16A34A;
+}
+
+.verif-profit-val {
+  font-weight: 700;
+  color: #15803D;
+}
+
+@media (max-width: 768px) {
+  .margin-ai-stats {
+    grid-template-columns: 1fr;
+  }
+  .margin-ai-stat + .margin-ai-stat {
     border-left: none;
     border-top: 1px solid #FCECEF;
   }

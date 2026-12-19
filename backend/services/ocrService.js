@@ -28,8 +28,8 @@ async function preprocessImage(buffer) {
       .resize(2000, null, { withoutEnlargement: false, fit: 'inside' })
       .png()
       .toBuffer();
-  } catch (e) {
-    console.warn('[ocrService] preprocessing gagal, memakai gambar asli:', e.message);
+  } catch {
+    console.warn('[ocrService] Praproses gagal, memakai gambar asli.');
     return buffer;
   }
 }
@@ -60,7 +60,6 @@ async function extractTextFromImage(imageBuffer) {
       error: isFileDecodeError
         ? 'File gambar rusak atau tidak bisa dibaca. Coba pilih foto yang lain.'
         : 'Terjadi kendala saat membaca foto nota. Silakan coba unggah kembali.',
-      errorDetail: error.message,
     };
   }
 }
@@ -76,32 +75,29 @@ async function callPaddleOcrService(buffer, { filename = 'nota.jpg', mimetype = 
 
     const response = await fetch(`${ML_SERVICE_URL}/ocr`, {
       method: 'POST',
+      headers: process.env.ML_SERVICE_TOKEN ? { Authorization: `Bearer ${process.env.ML_SERVICE_TOKEN}` } : {},
       body: form,
       signal: controller.signal,
     });
 
     if (!response.ok) {
-      const rawBody = await response.text().catch(() => '');
-      let detail = rawBody.slice(0, 200);
-      try {
-        const parsed = JSON.parse(rawBody);
-        if (parsed?.detail) {
-          detail = String(parsed.detail);
-        }
-      } catch {
-        // biarkan fallback rawBody bila bukan JSON
-      }
-
       if (response.status >= 400 && response.status < 500) {
+        const rawBody = await response.text().catch(() => '');
+        let detail = rawBody.slice(0, 200);
+        try {
+          const parsed = JSON.parse(rawBody);
+          if (parsed?.detail) detail = String(parsed.detail);
+        } catch {
+          // Pertahankan pesan teks jika layanan mengirim respons selain JSON.
+        }
         const fileErr = new Error(detail || 'File nota tidak bisa dibaca. Coba pilih file yang lain.');
         fileErr.errorCategory = 'FILE';
-        fileErr.errorDetail = null;
         throw fileErr;
       }
 
+      await response.body?.cancel().catch(() => {});
       const serverErr = new Error('Terjadi kendala saat membaca nota. Silakan coba unggah kembali.');
       serverErr.errorCategory = 'SERVER';
-      serverErr.errorDetail = detail || `HTTP ${response.status}`;
       throw serverErr;
     }
 
@@ -124,14 +120,12 @@ async function callPaddleOcrService(buffer, { filename = 'nota.jpg', mimetype = 
         'Pembacaan nota memakan waktu terlalu lama. Periksa jaringan atau coba unggah halaman lebih sedikit.'
       );
       timeoutErr.errorCategory = 'TIMEOUT';
-      timeoutErr.errorDetail = `Timeout melebihi ${Math.round(ML_TIMEOUT_MS / 1000)} detik.`;
       throw timeoutErr;
     }
     const networkErr = new Error(
       'Gagal terhubung untuk membaca nota. Periksa koneksi internet Anda lalu coba lagi sebentar lagi.'
     );
     networkErr.errorCategory = 'NETWORK';
-    networkErr.errorDetail = err?.cause?.code || err?.message || null;
     throw networkErr;
   } finally {
     clearTimeout(timer);
@@ -146,7 +140,7 @@ async function extractTextFromDocument(buffer, { filename = 'nota.jpg', mimetype
   try {
     return await callPaddleOcrService(buffer, { filename, mimetype });
   } catch (err) {
-    console.warn(`[ocrService] PaddleOCR (${ML_SERVICE_URL}) gagal/tidak aktif: ${err.message}`);
+    console.warn('[ocrService] PaddleOCR gagal', { errorCategory: err.errorCategory || 'SERVER' });
     if (isPdf || isHeic) {
       return {
         success: false,
@@ -157,7 +151,6 @@ async function extractTextFromDocument(buffer, { filename = 'nota.jpg', mimetype
         ocrConfidenceAvg: null,
         pageImagesBase64: [],
         error: err.message,
-        errorDetail: err.errorDetail || null,
       };
     }
     if (err.errorCategory === 'FILE') {
@@ -170,7 +163,6 @@ async function extractTextFromDocument(buffer, { filename = 'nota.jpg', mimetype
         ocrConfidenceAvg: null,
         pageImagesBase64: [],
         error: err.message,
-        errorDetail: err.errorDetail || null,
       };
     }
     return extractTextFromImage(buffer);

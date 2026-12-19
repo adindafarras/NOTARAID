@@ -1,8 +1,12 @@
+// Menyalurkan token akun uji ke proses lokal melalui pipe privat.
 const { admin } = require('./firebase');
 const https = require('https');
 
-const apiKey = "AIzaSyAWXPRdlSFpjwNVh4gOKmDfD7isqnbg_cU";
-const uid = "test-user-123";
+const apiKey = process.env.FIREBASE_WEB_API_KEY;
+const uid = process.env.TEST_FIREBASE_UID;
+if (!apiKey || !uid || process.env.NODE_ENV === 'production' || process.stdout.isTTY) {
+  throw new Error('Hanya untuk tes lokal. Tentukan FIREBASE_WEB_API_KEY dan TEST_FIREBASE_UID lalu gunakan pipe privat.');
+}
 
 async function generateToken() {
   try {
@@ -33,11 +37,9 @@ async function generateToken() {
       res.on('end', () => {
         const responseObj = JSON.parse(data);
         if (responseObj.idToken) {
-          console.log("\n=================== FIREBASE ID TOKEN ===================");
-          console.log(responseObj.idToken);
-          console.log("=========================================================\n");
+          process.stdout.write(responseObj.idToken);
         } else {
-          console.error("Gagal mendapatkan ID token:", responseObj);
+          console.error("Gagal mendapatkan ID token:", responseObj.error?.code);
         }
       });
     });
@@ -49,7 +51,7 @@ async function generateToken() {
     req.write(postData);
     req.end();
   } catch (error) {
-    console.error("Error generating custom token:", error);
+    console.error("Error generating custom token:", error.code);
   }
 }
 

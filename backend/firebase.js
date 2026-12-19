@@ -1,3 +1,4 @@
+// Menginisialisasi Firebase Admin untuk akses Firestore backend.
 const admin = require('firebase-admin');
 const serviceAccount = require('./serviceAccountKey.json');
 

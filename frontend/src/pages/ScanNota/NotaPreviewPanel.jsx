@@ -1,4 +1,5 @@
 // Panel kiri Scan Nota: preview gambar nota + input margin global. Terhubung ke: components/Card.jsx
+import ReceiptImage from '../../components/ReceiptImage';
 import Card from '../../components/Card';
 import { INPUT_LIMITS, sanitizeIntegerInput } from '../../utils/indoNumber';
 
@@ -29,7 +30,7 @@ export default function NotaPreviewPanel({
                     Halaman {idx + 1}
                   </span>
                 )}
-                <img
+                <ReceiptImage
                   src={url}
                   alt={`Halaman nota ${idx + 1}`}
                   style={{ width: '100%', borderRadius: '12px', display: 'block', objectFit: 'cover' }}

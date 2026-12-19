@@ -1,4 +1,4 @@
-// Sidebar navigasi utama. Terhubung ke: context/AuthContext.jsx, useAutoShrinkText.js, components/Modal/ConfirmModal.jsx
+// Sidebar navigasi utama. Terhubung ke: context/AuthContext.js, useAutoShrinkText.js, components/Modal/ConfirmModal.jsx
 import { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { signOut } from "firebase/auth";
@@ -12,6 +12,7 @@ import useBodyScrollLock from "../../utils/useBodyScrollLock";
 import AuditIcon from "../../assets/Audit.svg";
 import DashboardIcon from "../../assets/Dashboard.svg";
 import ProductIcon from "../../assets/Product.svg";
+import SearchIcon from "../../assets/search.svg";
 import ProfileIcon from "../../assets/Profile.svg";
 import ScanIcon from "../../assets/Scan.svg";
 import KadaluarsaIcon from "../../assets/kadaluarsa.svg";
@@ -36,6 +37,7 @@ const menuItems = [
   { to: "/dashboard", label: "Dashboard", icon: DashboardIcon },
   { to: "/scan-nota", label: "Scan Nota", icon: ScanIcon },
   { to: "/daftar-produk", label: "Daftar Produk", icon: ProductIcon },
+  { to: "/cek-harga-stok", label: "Cek Harga Stok", icon: SearchIcon },
   { to: "/barang-kadaluarsa", label: "Barang Kadaluarsa", icon: KadaluarsaIcon, iconClassName: "sidebar-icon--dark" },
   { to: "/audit-history", label: "Riwayat Audit", icon: AuditIcon },
   { to: "/profil", label: "Profil", icon: ProfileIcon },

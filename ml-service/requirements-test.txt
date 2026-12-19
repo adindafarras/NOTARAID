@@ -1,0 +1,2 @@
+# Klien ASGI untuk pengujian FastAPI.
+httpx>=0.27

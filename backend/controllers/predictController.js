@@ -1,18 +1,26 @@
-// Jembatan raw Firestore data -> predictionService (regresi laba). Terhubung ke: services/firestoreService.js,
-// services/predictionService.js, routes/predictRoutes.js, scripts/evaluateModel.js (reuse helper di bawah)
+// Jembatan raw Firestore data -> mlServiceClient (Ridge Regression bulanan) & predictionService (fallback/harian).
+// Terhubung ke: services/firestoreService.js, services/mlServiceClient.js, services/predictionService.js, routes/predictRoutes.js
 const firestoreService = require('../services/firestoreService');
 const predictionService = require('../services/predictionService');
+const mlServiceClient = require('../services/mlServiceClient');
 
 // GET /api/predict/laba?periodType=daily|weekly|monthly&n_periods_ahead=4&month=YYYY-MM|all
-// Drill-down 2 mode (saling eksklusif, ditegakkan di UI ProfitChart.jsx):
-// - daily/weekly -> titik per tanggal/Minggu1-4 DALAM 1 BULAN yang dipilih (tab UI "Harian"/"Mingguan").
-//   Y = Laba Kotor.
-// - monthly -> titik per bulan kalender lintas SELURUH histori (tab UI "Tahunan", hanya aktif saat
-//   "Semua Periode" dipilih). Y = Laba Bersih (dikurangi biaya operasional).
+// - monthly -> CRISP-DM Ridge Regression lintas seluruh bulan kalender lengkap (termasuk bulan 0 transaksi).
+// - daily/weekly -> dipertahankan untuk kompatibilitas skrip/endpoint lama.
+function checkedMonth(value, training = false) {
+  if (value == null || value === '') return null;
+  const current = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' }).slice(0, 7);
+  if (typeof value !== 'string' || !/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/.test(value) ||
+      value > current || (training && value !== current)) {
+    throw Object.assign(new Error('Periode prediksi atau pelatihan tidak valid.'), { status: 400 });
+  }
+  return value;
+}
+
 const getPredictionLaba = async (req, res) => {
   try {
     const periodType = req.query.periodType || 'daily';
-    const nPeriodsAhead = parseInt(req.query.n_periods_ahead, 10) || 0;
+    const nPeriodsAhead = Math.min(365, Math.max(0, parseInt(req.query.n_periods_ahead, 10) || 0));
     const month = req.query.month;
 
     if (!['daily', 'weekly', 'monthly'].includes(periodType)) {
@@ -22,23 +30,37 @@ const getPredictionLaba = async (req, res) => {
       });
     }
 
-    let allReceipts;
-    let expenseMap = new Map();
-
     if (periodType === 'monthly') {
-      // Tahunan: agregat SELURUH nota terverifikasi & expense, lintas bulan/tahun.
-      const [receipts, expenses] = await Promise.all([
-        firestoreService.getAllVerifiedReceipts(req.user.uid),
-        firestoreService.getAllOperationalExpenses(req.user.uid),
-      ]);
-      allReceipts = receipts;
-      expenseMap = new Map(expenses.map((e) => [e.monthYear, e]));
-    } else {
-      // Harian/Mingguan: SATU bulan spesifik saja — UI sudah menonaktifkan tab ini saat "Semua Periode" dipilih,
-      // fallback bulan berjalan kalau month kosong/tidak valid (jaga-jaga request langsung ke endpoint).
-      const targetMonth = month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : currentMonthYear();
-      allReceipts = (await firestoreService.getVerifiedReceiptsByMonth(req.user.uid, targetMonth)) || [];
+      const allReceipts = await firestoreService.getAllVerifiedReceipts(req.user.uid);
+      if (allReceipts.length === 0) {
+        return res.status(200).json({
+          success: true,
+          data: { labels: [], aktualData: [], prediksiData: [], modelMetrics: null, modelMeta: null },
+          message: 'Belum ada nota terverifikasi untuk membentuk model prediksi.',
+        });
+      }
+
+      const receiptSummaries = summarizeReceiptsForRidge(allReceipts);
+      const ridgeReport = await mlServiceClient.predictRidgeMonthly({
+        userId: req.user.uid,
+        receipts: receiptSummaries,
+        asOfMonth: checkedMonth(req.query.asOfMonth),
+      });
+
+      const explanation = ridgeReport.predictionAvailable ? buildRidgeExplanation(ridgeReport) : null;
+      return res.status(200).json({
+        success: true,
+        data: {
+          ...ridgeReport,
+          metricLabel: 'Potensi Laba Bulanan',
+          explanation,
+        },
+      });
     }
+
+    // Harian/Mingguan: SATU bulan spesifik saja (dipertahankan untuk kompatibilitas backward)
+    const targetMonth = month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : currentMonthYear();
+    const allReceipts = (await firestoreService.getVerifiedReceiptsByMonth(req.user.uid, targetMonth)) || [];
 
     if (allReceipts.length === 0) {
       return res.status(200).json({
@@ -48,24 +70,14 @@ const getPredictionLaba = async (req, res) => {
       });
     }
 
-    // Basis data sparse (hanya tanggal yang punya nota) — tidak zero-fill tanggal kosong.
     const dailyDataLabaKotor = aggregateLabaKotorByDate(allReceipts);
-
-    let dailyData;
-    if (periodType === 'monthly') {
-      dailyData = applyMonthlyOperationalAdjustment(dailyDataLabaKotor, expenseMap);
-    } else {
-      dailyData = dailyDataLabaKotor.map((d) => ({
-        date: d.date,
-        labaBersih: d.labaKotor,
-      }));
-    }
+    const dailyData = dailyDataLabaKotor.map((d) => ({
+      date: d.date,
+      labaBersih: d.labaKotor,
+    }));
 
     const report = predictionService.generatePredictionReport(dailyData, periodType, nPeriodsAhead);
-
-    const metricLabel = periodType === 'monthly' ? 'Laba Bersih' : 'Laba Kotor (Potensi)';
-
-    // Cuma bikin penjelasan tren kalau prediksi memang ada (n>=2) — n=1 tidak punya slope untuk dijelaskan.
+    const metricLabel = 'Laba Kotor (Potensi)';
     const explanation = report.predictionAvailable ? buildExplanation(report, periodType) : null;
 
     return res.status(200).json({
@@ -73,9 +85,60 @@ const getPredictionLaba = async (req, res) => {
       data: { ...report, metricLabel, explanation },
     });
   } catch (error) {
-    return res.status(500).json({ success: false, message: error.message });
+    return res.status(error.status || 500).json({ success: false, message: error.message });
   }
 };
+
+// POST /api/predict/ridge/retrain
+// Melatih ulang model Ridge Regression bulanan dari nota terverifikasi terbaru milik user.
+const retrainRidgeLaba = async (req, res) => {
+  try {
+    const allReceipts = await firestoreService.getAllVerifiedReceipts(req.user.uid);
+    const receiptSummaries = summarizeReceiptsForRidge(allReceipts);
+    const result = await mlServiceClient.retrainRidgeMonthly({
+      userId: req.user.uid,
+      receipts: receiptSummaries,
+      asOfMonth: checkedMonth(req.body?.asOfMonth, true),
+    });
+    return res.status(200).json({ success: true, data: result });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, message: error.message });
+  }
+};
+
+function summarizeReceiptsForRidge(receipts) {
+  return (receipts || []).filter(r => r.totalPotensiLaba != null && Number.isFinite(Number(r.totalPotensiLaba))).map((r) => ({
+    date: r.date,
+    totalPotensiLaba: Number(r.totalPotensiLaba) || 0,
+    totalKuantitas: (r.items || []).reduce((sum, it) => sum + (Number(it.qty) || 0), 0),
+  }));
+}
+
+function buildRidgeExplanation(report) {
+  const actualY = (report.aktualData || []).filter((v) => v !== null && v !== undefined);
+  const nActual = report.nActual || actualY.length;
+  const meta = report.modelMeta || {};
+  const nextLabel = meta.forecastMonthLabel || 'bulan berikutnya';
+  const nextVal = meta.forecastValue ?? 0;
+  const range = meta.forecastRange || {};
+  const lastVal = actualY.length > 0 ? actualY[actualY.length - 1] : 0;
+
+  const diff = nextVal - lastVal;
+  const threshold = Math.max(10000, Math.abs(lastVal) * 0.08);
+  const trend = diff > threshold ? 'naik' : diff < -threshold ? 'turun' : 'stabil';
+
+  const paragraphs = [
+    'Prediksi potensi laba bulanan menggunakan metode Ridge Regression dengan melihat dua hal, yaitu rata-rata potensi laba selama 3 bulan terakhir dan jumlah barang yang dibeli pada bulan sebelumnya.',
+    `Berdasarkan data selama ${nActual} bulan lengkap, termasuk bulan ketika tidak ada pembelian barang, potensi laba untuk ${nextLabel} diperkirakan sebesar ${formatRupiahID(nextVal)}${
+      range.high > 0 ? `, dengan perkiraan rentang antara ${formatRupiahID(range.low)} hingga ${formatRupiahID(range.high)}` : ''
+    }.`,
+    'Garis putus-putus Perkiraan Ridge baru dimulai pada bulan ke-4 (bukan dari bulan pertama) karena sistem membutuhkan data 3 bulan sebelumnya terlebih dahulu untuk menghitung rata-rata awal.',
+    'Perkiraan rentang menunjukkan batas bawah hingga batas atas perkiraan berdasarkan rata-rata selisih prediksi pada bulan-bulan sebelumnya, karena kondisi belanja setiap bulan bisa naik atau turun.',
+    'Perlu diketahui bahwa angka tersebut merupakan perkiraan keuntungan dari barang yang dibeli berdasarkan nota supplier, dengan asumsi seluruh barang berhasil terjual. Jadi, angka ini bukan keuntungan aktual yang tercatat dari transaksi penjualan. Prediksi dapat diperbarui setiap bulan setelah seluruh nota pembelian pada bulan tersebut selesai diverifikasi.',
+  ];
+
+  return { trend, paragraphs };
+}
 
 // ============================================================
 // Helper functions
@@ -215,7 +278,9 @@ function buildExplanation(report, periodType) {
 }
 
 module.exports = {
+  summarizeReceiptsForRidge,
   getPredictionLaba,
+  retrainRidgeLaba,
   // Diekspor tambahan untuk dipakai ulang oleh scripts/evaluateModel.js.
   aggregateLabaKotorByDate,
   applyMonthlyOperationalAdjustment,

@@ -1,4 +1,4 @@
-// Halaman onboarding isi nama warung (sebelum masuk dashboard). Terhubung ke: context/AuthContext.jsx, services/api.js
+// Halaman onboarding isi nama warung (sebelum masuk dashboard). Terhubung ke: context/AuthContext.js, services/api.js
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -24,7 +24,7 @@ export default function Setup() {
       await api.post("/user/profile", { namaWarung });
       await refreshProfile();
       navigate("/dashboard");
-    } catch (err) {
+    } catch {
       setError("Gagal menyimpan, coba lagi");
     } finally {
       setLoading(false);

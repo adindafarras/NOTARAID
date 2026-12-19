@@ -12,6 +12,7 @@ import {
   formatIndoNumberForInput,
 } from '../../utils/indoNumber';
 import { PRODUCT_CATEGORIES } from '../../utils/categories';
+import { formatInvoicePrice } from '../../utils/invoicePrice';
 
 // Margin adalah angka turunan (hargaJual = hargaBeli*(1+margin/100)), tidak tersimpan di backend.
 function computeMargin(hargaBeliNum, hargaJualNum) {
@@ -133,9 +134,14 @@ export default function EditProdukModal({ product, onClose, onSave, isSaving, on
             />
           </div>
 
+          <div className="modal-field">
+            <label htmlFor="edit-product-invoice-price">Harga Beli Nota</label>
+            <input id="edit-product-invoice-price" type="text" readOnly value={formatInvoicePrice(product.invoicePrice)} />
+          </div>
+
           <div className="modal-field-row">
             <div className="modal-field">
-              <label>Harga Beli (Rp)</label>
+              <label>Harga Beli Satuan (Rp)</label>
               <input
                 type="text"
                 inputMode="decimal"
@@ -147,7 +153,7 @@ export default function EditProdukModal({ product, onClose, onSave, isSaving, on
               {beliError && <span className="modal-field-error">{beliError}</span>}
             </div>
             <div className="modal-field">
-              <label>Harga Jual (Rp)</label>
+              <label>Harga Jual Satuan (Rp)</label>
               <input
                 type="text"
                 inputMode="decimal"
