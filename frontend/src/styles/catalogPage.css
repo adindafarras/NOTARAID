@@ -1,0 +1,23 @@
+/* Tata letak bersama untuk katalog dan pencarian harga. */
+.catalog-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+  padding: 32px;
+}
+
+.catalog-page-title {
+  margin: 0 0 16px;
+  font-size: 32px;
+  font-weight: 700;
+}
+
+@media (max-width: 1024px) {
+  .catalog-page { padding: 24px; }
+}
+
+@media (max-width: 768px) {
+  .catalog-page { padding: 20px 16px; }
+}

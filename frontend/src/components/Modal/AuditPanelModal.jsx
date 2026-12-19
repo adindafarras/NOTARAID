@@ -1,6 +1,5 @@
 // Modal detail nota (read-only) + download PDF, dipakai Dashboard & Riwayat Audit. Terhubung ke: components/Modal/Modal.jsx
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import ReceiptImage from '../ReceiptImage';
 import Modal from './Modal';
 import { useAuth } from '../../context/AuthContext';
 import './AuditPanelModal.css';
@@ -15,7 +14,10 @@ const PINK_DARK = [153, 53, 86];
 
 // Rakit PDF di browser dari data receipt yang sudah ada (tidak ada endpoint export backend).
 // Kalkulasi per baris identik dengan VerificationTable.jsx supaya konsisten dengan tampilan layar.
-function downloadReceiptDetail(receipt, warungName) {
+async function downloadReceiptDetail(receipt, warungName) {
+  const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    import('jspdf'), import('jspdf-autotable'),
+  ]);
   const isVerified = receipt.status === 'Terverifikasi';
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -141,7 +143,7 @@ export default function AuditPanelModal({ receipt, onClose }) {
       {imageUrls.length > 0 ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {imageUrls.map((url, idx) => (
-            <img key={idx} src={url} alt={`Halaman nota ${idx + 1}`} className="audit-panel-image" />
+            <ReceiptImage key={idx} src={url} alt={`Halaman nota ${idx + 1}`} className="audit-panel-image" />
           ))}
         </div>
       ) : (
@@ -161,7 +163,7 @@ export default function AuditPanelModal({ receipt, onClose }) {
         <button
           className="btn-animated btn-primary"
           style={{ flex: 1 }}
-          onClick={() => downloadReceiptDetail(receipt, warungName)}
+          onClick={() => downloadReceiptDetail(receipt, warungName).catch(() => window.alert('PDF belum dapat dibuat. Silakan coba lagi.'))}
         >
           Download PDF
         </button>

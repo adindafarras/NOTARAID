@@ -1,4 +1,4 @@
-// Landing page publik. Terhubung ke: context/AuthContext.jsx
+// Landing page publik. Terhubung ke: context/AuthContext.js
 import { Link } from "react-router-dom";
 import {
   Camera,

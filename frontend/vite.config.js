@@ -1,3 +1,4 @@
+// Mengatur bundling dan server pengembangan React.
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 

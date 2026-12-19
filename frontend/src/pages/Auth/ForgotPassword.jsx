@@ -17,7 +17,7 @@ export default function ForgotPassword() {
     try {
       await sendPasswordResetEmail(auth, email);
       setStatus("sent");
-    } catch (err) {
+    } catch {
       // Selalu tampil "sent" (tidak membedakan error) supaya email terdaftar tidak bisa dicek orang lain.
       setStatus("sent");
     } finally {

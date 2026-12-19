@@ -1,4 +1,4 @@
-// Halaman login. Terhubung ke: firebaseConfig.js, context/AuthContext.jsx, components/PasswordInput.jsx
+// Halaman login. Terhubung ke: firebaseConfig.js, context/AuthContext.js, components/PasswordInput.jsx
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { signInWithEmailAndPassword } from "firebase/auth";

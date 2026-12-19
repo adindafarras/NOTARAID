@@ -1,3 +1,4 @@
+/* Warna dan ukuran bersama untuk tema aplikasi. */
 :root {
   --color-bg-light: #FFECEE;   /* Background halaman paling terang */
   --color-soft-pink: #FFE0E6;  /* Background sekunder / hover state */

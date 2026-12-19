@@ -1,3 +1,4 @@
+/* Mengatur tampilan dan tata letak Sidebar. */
 .sidebar {
   width: 240px; /* selaras dengan .dashboard-content--pushed margin-left: 240px */
   height: 100vh;

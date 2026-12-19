@@ -1,4 +1,4 @@
-// Halaman Profil (Nama Warung/Email/Kata Sandi, satu mode edit untuk ketiganya). Terhubung ke: context/AuthContext.jsx, services/api.js
+// Halaman Profil (Nama Warung/Email/Kata Sandi, satu mode edit untuk ketiganya). Terhubung ke: context/AuthContext.js, services/api.js
 import { useState } from 'react';
 import { updateEmail, updatePassword } from 'firebase/auth';
 import Toast from '../../components/Toast/Toast';

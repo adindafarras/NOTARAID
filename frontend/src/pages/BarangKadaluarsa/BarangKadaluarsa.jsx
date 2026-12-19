@@ -1,4 +1,4 @@
-// Halaman Daftar Barang Kadaluarsa. Terhubung ke: services/productService.js, context/MonthContext.jsx
+// Halaman Daftar Barang Kadaluarsa. Terhubung ke: services/productService.js, context/MonthContext.js
 import { useEffect, useState } from 'react';
 import Card from '../../components/Card';
 import Toast from '../../components/Toast/Toast';
@@ -39,21 +39,8 @@ export default function BarangKadaluarsa() {
 
   const monthLabel = getMonthLabel(yearMonth);
 
-  const loadLogs = async () => {
-    try {
-      setIsLoading(true);
-      const data = await getExpiredLogs(yearMonth);
-      data.sort((a, b) => (a.date < b.date ? 1 : -1));
-      setLogs(data);
-    } catch {
-      setToast({ type: 'error', message: 'Gagal memuat daftar barang kadaluarsa. Silakan coba lagi.' });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   useEffect(() => {
-    const fetchInitial = async () => {
+    const loadLogs = async () => {
       try {
         setIsLoading(true);
         const data = await getExpiredLogs(yearMonth);
@@ -65,7 +52,7 @@ export default function BarangKadaluarsa() {
         setIsLoading(false);
       }
     };
-    fetchInitial();
+    loadLogs();
 
     // Auto-refresh saat ada perubahan data dari device/tab lain pada akun yang sama (NF-03).
     return onDataChanged(loadLogs);
@@ -79,10 +66,13 @@ export default function BarangKadaluarsa() {
     if (!deleteTarget) return;
     setIsDeleting(true);
     try {
-      await deleteExpiredLog(deleteTarget.id);
-      await loadLogs();
+      const { data } = await deleteExpiredLog(deleteTarget.id);
+      setLogs((previous) => previous.filter((log) => log.id !== deleteTarget.id));
       setDeleteTarget(null);
-      setToast({ type: 'success', message: 'Catatan kadaluarsa berhasil dihapus. Stok produk sudah dikembalikan.' });
+      let message = 'Catatan kadaluarsa berhasil dihapus.';
+      if (data?.stockRestored === true) message += ' Stok produk sudah dikembalikan.';
+      if (data?.stockRestored === false) message += ' Stok produk tidak dikembalikan.';
+      setToast({ type: 'success', message });
     } catch {
       setToast({ type: 'error', message: 'Gagal menghapus catatan kadaluarsa. Silakan coba lagi.' });
     } finally {
@@ -217,7 +207,7 @@ export default function BarangKadaluarsa() {
         title="Hapus Catatan Kadaluarsa?"
         message={
           deleteTarget
-            ? `Catatan "${deleteTarget.itemName}" (${deleteTarget.quantity} unit) akan dihapus permanen, dan stok produk ini akan dikembalikan sebanyak ${deleteTarget.quantity} unit.`
+            ? `Catatan "${deleteTarget.itemName}" (${deleteTarget.quantity} unit) akan dihapus permanen. Stok hanya dikembalikan jika produk dan jumlah stoknya masih dapat diverifikasi.`
             : ''
         }
         onCancel={() => setDeleteTarget(null)}

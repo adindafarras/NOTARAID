@@ -1,4 +1,4 @@
-// Guard route: redirect ke /login atau /setup sesuai status auth+profil. Terhubung ke: context/AuthContext.jsx
+// Guard route: redirect ke /login atau /setup sesuai status auth+profil. Terhubung ke: context/AuthContext.js
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 

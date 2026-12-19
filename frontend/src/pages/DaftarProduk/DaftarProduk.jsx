@@ -1,18 +1,20 @@
 // Halaman Daftar Produk (list + edit + laporan kadaluarsa). Terhubung ke: services/productService.js, EditProdukModal.jsx, BarangKadaluarsaModal.jsx, ProductActionsMenu.jsx
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Card from '../../components/Card';
 import Toast from '../../components/Toast/Toast';
 import LoadingOverlay from '../../components/LoadingOverlay/LoadingOverlay';
 import ConfirmModal from '../../components/Modal/ConfirmModal';
 import aksiIcon from '../../assets/aksi.svg';
-import searchIcon from '../../assets/search.svg';
+import ProductSearchField from '../../components/ProductSearchField/ProductSearchField';
 import EditProdukModal from './EditProdukModal';
 import BarangKadaluarsaModal from './BarangKadaluarsaModal';
 import ProductActionsMenu from './ProductActionsMenu';
 import CategorySelect from '../../components/CategorySelect/CategorySelect';
 import { PRODUCT_CATEGORIES } from '../../utils/categories';
+import { formatInvoicePrice } from '../../utils/invoicePrice';
 import { getAllProducts, upsertProduct, deleteProduct, reportExpiredProduct } from '../../services/productService';
 import { onDataChanged } from '../../services/liveSync';
+import '../../styles/catalogPage.css';
 import './DaftarProduk.css';
 
 function useIsMobile(breakpoint = 768) {
@@ -47,35 +49,24 @@ export default function DaftarProduk() {
 
   const showToast = (type, message) => setToast({ type, message });
 
-  const loadProducts = async () => {
+  const loadProducts = useCallback(async () => {
     try {
       setIsLoading(true);
-      const data = await getAllProducts();
+      const data = await getAllProducts({ includeInvoicePrice: true });
       setProducts(data);
     } catch {
-      showToast('error', 'Gagal memuat daftar produk. Silakan coba lagi.');
+      setToast({ type: 'error', message: 'Gagal memuat daftar produk. Silakan coba lagi.' });
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    const fetchInitial = async () => {
-      try {
-        setIsLoading(true);
-        const data = await getAllProducts();
-        setProducts(data);
-      } catch {
-        showToast('error', 'Gagal memuat daftar produk. Silakan coba lagi.');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchInitial();
-
-    // Auto-refresh saat ada perubahan data dari device/tab lain pada akun yang sama (NF-03).
-    return onDataChanged(loadProducts);
-  }, []);
+    let active = true;
+    queueMicrotask(() => { if (active) loadProducts(); });
+    const unsubscribe = onDataChanged(loadProducts);
+    return () => { active = false; unsubscribe(); };
+  }, [loadProducts]);
 
   const filterOptions = [
     { value: 'ALL', label: 'Semua Kategori' },
@@ -144,20 +135,16 @@ export default function DaftarProduk() {
   };
 
   return (
-    <div className="dp-page">
-      <h1 style={{ fontSize: '32px', fontWeight: 700, margin: '0 0 16px' }}>Daftar Produk</h1>
+    <div className="catalog-page">
+      <h1 className="catalog-page-title">Daftar Produk</h1>
 
       <div className="dp-toolbar">
-        <div className="dp-search-wrapper">
-          <img src={searchIcon} alt="" className="dp-search-icon" />
-          <input
-            type="text"
-            className="dp-search-input"
-            placeholder="Cari Produk"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
+        <ProductSearchField
+          label="Cari Produk"
+          placeholder="Cari Produk"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
         <div className="dp-filter-select">
           <CategorySelect
             value={selectedCategory}
@@ -197,8 +184,9 @@ export default function DaftarProduk() {
                 <tr>
                   <th>Nama Produk</th>
                   <th>Kategori</th>
-                  <th>Harga Beli</th>
-                  <th>Harga Jual</th>
+                  <th>Harga Beli Nota</th>
+                  <th>Harga Beli Satuan</th>
+                  <th>Harga Jual Satuan</th>
                   <th>Stok</th>
                   <th>Aksi</th>
                 </tr>
@@ -206,7 +194,7 @@ export default function DaftarProduk() {
               <tbody>
                 {filtered.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="dp-empty">
+                    <td colSpan={7} className="dp-empty">
                       {products.length === 0
                         ? 'Belum ada produk. Verifikasi nota untuk menambah produk.'
                         : 'Tidak ada produk yang cocok dengan pencarian atau kategori.'}
@@ -224,6 +212,7 @@ export default function DaftarProduk() {
                           {categoryLabel}
                         </span>
                       </td>
+                      <td className="dp-invoice-price">{formatInvoicePrice(p.invoicePrice)}</td>
                       <td>{formatRupiah(p.hargaBeli)}</td>
                       <td>{formatRupiah(p.hargaJual)}</td>
                       <td>{p.stok}</td>
@@ -294,11 +283,15 @@ export default function DaftarProduk() {
                     </button>
                   </div>
                   <div className="dp-product-card-row">
-                    <span>Harga Beli</span>
+                    <span>Harga Beli Nota</span>
+                    <span>{formatInvoicePrice(p.invoicePrice)}</span>
+                  </div>
+                  <div className="dp-product-card-row">
+                    <span>Harga Beli Satuan</span>
                     <span>{formatRupiah(p.hargaBeli)}</span>
                   </div>
                   <div className="dp-product-card-row">
-                    <span>Harga Jual</span>
+                    <span>Harga Jual Satuan</span>
                     <span>{formatRupiah(p.hargaJual)}</span>
                   </div>
                   <div className="dp-product-card-row">
