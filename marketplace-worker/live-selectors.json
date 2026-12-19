@@ -1,0 +1,22 @@
+{
+  "shopee": {
+    "url": "https://shopee.co.id/search?keyword={keyword}",
+    "selectors": {
+      "card": ".shopee-search-item-result__item",
+      "title": "[data-sqe='name'], [data-sqe='title'], .line-clamp-2.break-words",
+      "price": "[data-sqe='price'], .shopee-item-card__current-price, .text-shopee-primary:has(.items-baseline)",
+      "link": "a[data-sqe='link'][href], a[href*='-i.'], a[href^='/product/'], a[href*='shopee.co.id/product/']",
+      "shop": "[data-sqe='shop-name'], .shopee-item-card__shop-name"
+    }
+  },
+  "tokopedia": {
+    "url": "https://www.tokopedia.com/search?st=product&q={keyword}",
+    "selectors": {
+      "card": "[data-testid='divProductWrapper'] .pcv3__container, [data-testid='divProductWrapper']:not(:has(.pcv3__container)), .prd_container-card .pcv3__container, [data-testid='divSRPContentProducts'] div.css-5wh65g",
+      "title": ".prd_link-product-name, [data-testid='spnSRPProdName'], [data-testid='linkProductName']",
+      "price": ".prd_link-product-price, [data-testid='spnSRPProdPrice'], [data-testid='linkProductPrice']",
+      "link": "a[href]:has(.prd_link-product-name), a[href]:has([data-testid='spnSRPProdName']), a[data-testid='linkProductName'][href], a[href*='tokopedia.com/']:not([href*='ta.tokopedia.com'])",
+      "shop": ".prd_link-shop-name, [data-testid='shopWrapper'] [data-testid='spnSRPProdShop']"
+    }
+  }
+}
