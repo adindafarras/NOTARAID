@@ -17,7 +17,7 @@ const createExpense = async (req, res) => {
         const newExpense = await firestoreService.setOperationalExpense(req.user.uid, req.body);
         res.status(201).json({ success: true, data: newExpense });
     } catch (error) {
-        res.status(500).json({ success: false, message: error.message });
+        res.status(error.status || 500).json({ success: false, message: error.message });
     }
 };
 

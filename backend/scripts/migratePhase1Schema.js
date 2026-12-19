@@ -1,17 +1,8 @@
-// Skrip migrasi satu kali (idempotent) untuk Fase 1:
-// 1. Menandai nota sintetis (isSynthetic: true/false) berdasarkan heuristik .png + createdAt
-// 2. Menandai marginDivalidasi: true pada item nota asli Terverifikasi dengan markupPercent > 0
-// 3. Mengisi kategori produk otomatis berbasis kata kunci pada products & receipts.items[] yang masih kosong
-//
-// Pakai:
-//   node scripts/migratePhase1Schema.js <email> [--dry-run] [syntheticFromDateISO]
-// Contoh:
-//   node scripts/migratePhase1Schema.js farrasfiqa05@gmail.com --dry-run
-//   node scripts/migratePhase1Schema.js farrasfiqa05@gmail.com
+// Pratinjau migrasi kategori dan margin akun. Penanda sintetis eksplisit dipertahankan.
+// node scripts/migratePhase1Schema.js <email> [--apply]
 const { admin, db } = require('../firebase');
 const { PRODUCT_CATEGORIES } = require('../models/schema');
 
-const DEFAULT_SYNTHETIC_FROM = '2026-07-25T00:00:00.000Z';
 
 const CATEGORY_RULES = [
   { category: 'Rokok', keywords: ['ROKOK', 'SAMPOERNA', 'GUDANG GARAM', 'DJARUM', 'SURYA', 'MILD', 'MAGNUM', 'FILTER', 'LA ', 'EVO', 'MARLBORO', 'DUNHILL', 'SIGNATURE', 'PRO ', 'ESSE', 'KRETEK', 'JUARA'] },
@@ -37,26 +28,14 @@ function inferCategory(itemName) {
   return 'Lainnya';
 }
 
-function isSyntheticHeuristic(r, fromDateISO) {
-  if (r.isSynthetic === true) return true;
-  if (r.isSynthetic === false) return false;
-  const isPngImage =
-    Array.isArray(r.imageUrls) &&
-    r.imageUrls.length === 1 &&
-    /\.png$/i.test(r.imageUrls[0]);
-  const isFromRun = typeof r.createdAt === 'string' && r.createdAt >= fromDateISO;
-  return isPngImage && isFromRun;
-}
-
 async function main() {
   const args = process.argv.slice(2);
-  const dryRun = args.includes('--dry-run');
-  const posArgs = args.filter((a) => a !== '--dry-run');
+  const dryRun = !args.includes('--apply') || args.includes('--dry-run');
+  const posArgs = args.filter((a) => !a.startsWith('--'));
   const email = posArgs[0];
-  const fromDateISO = posArgs[1] || DEFAULT_SYNTHETIC_FROM;
 
   if (!email) {
-    console.error('Pemakaian: node scripts/migratePhase1Schema.js <email> [--dry-run] [syntheticFromDateISO]');
+    console.error('Pemakaian: node scripts/migratePhase1Schema.js <email> [--apply]');
     process.exit(1);
   }
 
@@ -79,7 +58,7 @@ async function main() {
       const kategori = inferCategory(p.itemName);
       updatedProducts += 1;
       if (!dryRun) {
-        productBatchOps.push(doc.ref.update({ kategori }));
+        productBatchOps.push(doc.ref.update({ kategori }, { lastUpdateTime: doc.updateTime }));
       }
     }
   }
@@ -93,7 +72,7 @@ async function main() {
 
   for (const doc of receiptsSnap.docs) {
     const r = doc.data();
-    const isSynthetic = isSyntheticHeuristic(r, fromDateISO);
+    const isSynthetic = r.isSynthetic === true;
     if (isSynthetic) syntheticMarked += 1;
     else realMarked += 1;
 
@@ -129,7 +108,7 @@ async function main() {
       if (!dryRun) {
         const updatePayload = { isSynthetic };
         if (itemsChanged) updatePayload.items = newItems;
-        receiptBatchOps.push(doc.ref.update(updatePayload));
+        receiptBatchOps.push(doc.ref.update(updatePayload, { lastUpdateTime: doc.updateTime }));
       }
     }
   }
@@ -145,7 +124,7 @@ async function main() {
   console.log(`Items dikategori: ${itemsCategorized}`);
   console.log(`Items divalidasi: ${itemsValidated}`);
   if (dryRun) {
-    console.log('\n[DRY-RUN] Tidak ada data yang ditulis ke Firestore. Jalankan tanpa --dry-run untuk menyimpan.');
+    console.log('\n[DRY-RUN] Tidak ada data yang ditulis ke Firestore. Gunakan --apply untuk menyimpan.');
   } else {
     console.log('\nMigrasi selesai & tersimpan ke Firestore.');
   }

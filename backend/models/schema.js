@@ -79,6 +79,7 @@ function createItemSchema({
   marginDivalidasi = false,
   sumberMargin = "manual",
   stockSynced = null,
+  stockAllocation = null,
 }) {
   const quantity = Number(qty);
   const beli = Number(hargaBeli);
@@ -87,7 +88,8 @@ function createItemSchema({
   const hasDiskon = diskon !== null && diskon !== undefined && diskon !== "";
   const diskonValue = hasDiskon ? Number(diskon) : null;
   const diskonPerSatuan = hasDiskon && quantity > 0 ? diskonValue / quantity : 0;
-  const hargaBeliBersih = beli - diskonPerSatuan;
+  const net = beli - diskonPerSatuan;
+  const hargaBeliBersih = net < 0 && Math.abs(net) <= Math.max(beli, diskonPerSatuan) * Number.EPSILON * 4 ? 0 : net;
 
   const hargaJualSatuan = Math.round(hargaBeliBersih * (1 + markup / 100));
 
@@ -114,6 +116,7 @@ function createItemSchema({
     marginDivalidasi: Boolean(marginDivalidasi),
     sumberMargin: sumberMargin || "manual",
     stockSynced: typeof stockSynced === "boolean" ? stockSynced : null,
+    ...(stockAllocation ? { stockAllocation } : {}),
   };
 }
 

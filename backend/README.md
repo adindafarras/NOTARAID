@@ -16,11 +16,9 @@ controllers/                 handler tiap endpoint (terima req, panggil service,
   expenseController.js         biaya operasional + kalkulator 9 kartu Riwayat Audit
   predictController.js         jembatan data nota → model regresi
   userController.js            profil user (nama warung)
-  receiptController.js         dead code — tidak pernah di-mount, endpoint nota aktualnya inline di index.js
 
 routes/                       definisi path + method tiap endpoint, arahkan ke controller
   ocrRoutes.js, productRoutes.js, expenseRoutes.js, predictRoutes.js, userRoutes.js
-  receiptRoutes.js              dead code, sama seperti receiptController.js
 
 services/                     logic inti, tidak menyentuh req/res langsung
   firestoreService.js           SEMUA akses Firestore (nota, item, produk, biaya, kadaluarsa) — selalu difilter userId

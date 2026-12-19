@@ -161,10 +161,10 @@ function buildReceiptSVG({ supplierName, date, faktur, kasir, items, subtotal })
 </svg>`;
 }
 
-async function renderReceiptImage(payload) {
+async function renderReceiptImage(payload, uid) {
   const svg = buildReceiptSVG(payload);
   const buffer = await sharp(Buffer.from(svg)).png().toBuffer();
-  return storageService.uploadReceiptImage(buffer, 'image/png');
+  return storageService.uploadReceiptImage(buffer, uid);
 }
 
 // ============================================================
@@ -249,16 +249,14 @@ async function main() {
       kasir,
       items: schemaItems,
       subtotal,
-    });
+    }, uid);
 
     await firestoreService.addReceipt(uid, {
       date,
       supplierName,
-      status: 'Terverifikasi',
-      isSynthetic: true,
       items: rawItems,
       imageUrls: imageUrl ? [imageUrl] : [],
-    });
+    }, { synthetic: true });
 
     successCount += 1;
     totalSum += subtotal;

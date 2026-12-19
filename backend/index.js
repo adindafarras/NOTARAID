@@ -6,13 +6,13 @@ const express = require('express');
 const path = require('path');
 const cors = require('cors');
 
-const { db, storage } = require('./firebase');
 const firestoreService = require('./services/firestoreService');
-const receiptRoutes  = require('./routes/receiptRoutes');
+const { assertObject, assertMonth } = require('./services/writeValidation');
 const productRoutes  = require('./routes/productRoutes');
 const expenseRoutes  = require('./routes/expenseRoutes');
 const ocrRoutes      = require('./routes/ocrRoutes');
 const predictRoutes = require('./routes/predictRoutes');
+const marginRoutes = require('./routes/marginRoutes');
 const userRoutes = require('./routes/userRoutes');
 const authMiddleware = require('./middleware/authMiddleware');
 const sseService = require('./services/sseService');
@@ -32,10 +32,11 @@ app.get('/api/health', (req, res) => {
 // Semua route /api/* di bawah ini wajib Bearer token valid — dibatasi ke prefix /api (bukan lagi
 // global) supaya berkas statis frontend (di luar /api) tetap bisa diakses publik tanpa token.
 app.use('/api', authMiddleware);
+app.get('/api/receipt-images/:name', require('./services/storageService').readImage);
 
 // Server-Sent Events: dorong notifikasi "data berubah" ke semua tab/device milik pengguna yang sama,
 // supaya perubahan yang dibuat di satu device langsung tampak di device lain tanpa refresh manual (NF-03).
-// Koneksi tetap terbuka; browser (EventSource) otomatis reconnect kalau putus.
+// Klien mengirim Bearer lewat fetch dan menyambung ulang ketika token kedaluwarsa.
 app.get('/api/events', (req, res) => {
   res.set({
     'Content-Type': 'text/event-stream',
@@ -50,7 +51,9 @@ app.get('/api/events', (req, res) => {
   // Heartbeat supaya koneksi tidak diputus proxy/Nginx karena dianggap idle.
   const heartbeat = setInterval(() => res.write(': heartbeat\n\n'), 25000);
 
-  req.on('close', () => {
+  const expiry = setTimeout(() => res.end(), Math.max(1, req.user.exp * 1000 - Date.now()));
+  res.on('close', () => {
+    clearTimeout(expiry);
     clearInterval(heartbeat);
     sseService.removeClient(userId, res);
   });
@@ -61,7 +64,7 @@ app.post('/api/receipts', async (req, res) => {
   try {
     const data = await firestoreService.addReceipt(req.user.uid, req.body);
     res.status(201).json({ success: true, data });
-  } catch (e) { res.status(500).json({ success: false, message: e.message }); }
+  } catch (e) { res.status(e.status || 500).json({ success: false, message: e.message }); }
 });
 
 // List semua nota milik user yang login.
@@ -84,9 +87,11 @@ app.get('/api/receipts/:id', async (req, res) => {
 // Hapus seluruh nota.
 app.delete('/api/receipts/:id', async (req, res) => {
   try {
-    const data = await firestoreService.deleteReceipt(req.user.uid, req.params.id);
+    const data = await firestoreService.deleteReceipt(req.user.uid, req.params.id, {
+      skipStockAdjustment: req.query.skipStockAdjustment === 'true',
+    });
     res.json({ success: true, data });
-  } catch (e) { res.status(500).json({ success: false, message: e.message }); }
+  } catch (e) { respondToReceiptStockError(res, e); }
 });
 
 // Tambah satu item manual ke nota.
@@ -94,7 +99,7 @@ app.post('/api/receipts/:id/items', async (req, res) => {
   try {
     const data = await firestoreService.addItemToReceipt(req.user.uid, req.params.id, req.body);
     res.status(201).json({ success: true, data });
-  } catch (e) { res.status(500).json({ success: false, message: e.message }); }
+  } catch (e) { res.status(e.status || 500).json({ success: false, message: e.message }); }
 });
 
 // Finalisasi nota jadi "Terverifikasi" (juga upsert produk + stok).
@@ -102,7 +107,7 @@ app.patch('/api/receipts/:id/verify', async (req, res) => {
   try {
     const data = await firestoreService.verifyReceipt(req.user.uid, req.params.id);
     res.json({ success: true, data });
-  } catch (e) { res.status(500).json({ success: false, message: e.message }); }
+  } catch (e) { res.status(e.status || 500).json({ success: false, message: e.message }); }
 });
 
 // Simpan sebagai draf (validasi longgar, status tidak berubah).
@@ -116,49 +121,69 @@ app.patch('/api/receipts/:id/save-draft', async (req, res) => {
 // Update margin satu item lewat itemIndex.
 app.patch('/api/receipts/:id/items/:itemIndex/margin', async (req, res) => {
   try {
-    const data = await firestoreService.updateItemMargin(req.user.uid, req.params.id, req.params.itemIndex, req.body.markupPercent);
+    assertObject(req.body, 'Margin item');
+    const data = await firestoreService.updateItemMargin(
+      req.user.uid,
+      req.params.id,
+      req.params.itemIndex,
+      req.body.markupPercent,
+      {
+        marginRekomendasi: req.body.marginRekomendasi,
+        sumberMargin: req.body.sumberMargin,
+      }
+    );
     res.json({ success: true, data });
-  } catch (e) { res.status(500).json({ success: false, message: e.message }); }
+  } catch (e) { res.status(e.status || 500).json({ success: false, message: e.message }); }
 });
 
 // Edit seluruh field satu item (koreksi hasil OCR).
 app.patch('/api/receipts/:id/items/:itemIndex', async (req, res) => {
   try {
-    const data = await firestoreService.updateReceiptItem(req.user.uid, req.params.id, req.params.itemIndex, req.body);
+    const data = await firestoreService.updateReceiptItem(req.user.uid, req.params.id, req.params.itemIndex, req.body, {
+      skipStockAdjustment: req.query.skipStockAdjustment === 'true',
+    });
     res.json({ success: true, data });
-  } catch (e) { res.status(500).json({ success: false, message: e.message }); }
+  } catch (e) { respondToReceiptStockError(res, e); }
 });
 
 // Hapus satu item dari nota.
 app.delete('/api/receipts/:id/items/:itemIndex', async (req, res) => {
   try {
-    const data = await firestoreService.deleteReceiptItem(req.user.uid, req.params.id, req.params.itemIndex);
+    const data = await firestoreService.deleteReceiptItem(req.user.uid, req.params.id, req.params.itemIndex, {
+      skipStockAdjustment: req.query.skipStockAdjustment === 'true',
+    });
     res.json({ success: true, data });
-  } catch (e) { res.status(500).json({ success: false, message: e.message }); }
+  } catch (e) { respondToReceiptStockError(res, e); }
 });
+
+function respondToReceiptStockError(res, error) {
+  const payload = { success: false, message: error.message };
+  if (error.code === 'STOCK_ADJUSTMENT_REQUIRED') payload.code = error.code;
+  res.status(error.status || 500).json(payload);
+}
 
 // Terapkan satu margin ke semua item nota sekaligus.
 app.patch('/api/receipts/:id/margin', async (req, res) => {
   try {
-    const data = await firestoreService.updateAllItemsMargin(req.user.uid, req.params.id, req.body.markupPercent);
+    const data = await firestoreService.updateAllItemsMargin(req.user.uid, req.params.id, req.body?.markupPercent);
     res.json({ success: true, data });
-  } catch (e) { res.status(500).json({ success: false, message: e.message }); }
+  } catch (e) { res.status(e.status || 500).json({ success: false, message: e.message }); }
 });
 
 // Update tanggal belanja nota.
 app.patch('/api/receipts/:id/date', async (req, res) => {
   try {
-    const data = await firestoreService.updateReceiptDate(req.user.uid, req.params.id, req.body.date);
+    const data = await firestoreService.updateReceiptDate(req.user.uid, req.params.id, req.body?.date);
     res.json({ success: true, data });
-  } catch (e) { res.status(500).json({ success: false, message: e.message }); }
+  } catch (e) { res.status(e.status || 500).json({ success: false, message: e.message }); }
 });
 
 // Update nama supplier nota.
 app.patch('/api/receipts/:id/supplier', async (req, res) => {
   try {
-    const data = await firestoreService.updateReceiptSupplier(req.user.uid, req.params.id, req.body.supplierName);
+    const data = await firestoreService.updateReceiptSupplier(req.user.uid, req.params.id, req.body?.supplierName);
     res.json({ success: true, data });
-  } catch (e) { res.status(500).json({ success: false, message: e.message }); }
+  } catch (e) { res.status(e.status || 500).json({ success: false, message: e.message }); }
 });
 
 // Tambah satu foto halaman lanjutan ke nota (nota 2+ halaman) — dipanggil saat user scan/upload halaman tambahan
@@ -177,7 +202,9 @@ app.patch('/api/receipts/:id/images', async (req, res) => {
 // Endpoint audit alternatif (tidak dipakai frontend saat ini) — hitung 6 metrik finansial sebulan.
 app.post('/api/audit/update-finances', async (req, res) => {
   try {
+    assertObject(req.body, 'Biaya operasional');
     const { monthYear, biayaOperasional, pendapatanLain } = req.body;
+    assertMonth(monthYear);
 
     await firestoreService.setOperationalExpense(req.user.uid, { monthYear, biayaOperasional, pendapatanLain });
 
@@ -214,25 +241,27 @@ app.post('/api/audit/update-finances', async (req, res) => {
         labaBersih,
       },
     });
-  } catch (e) { res.status(500).json({ success: false, message: e.message }); }
+  } catch (e) { res.status(e.status || 500).json({ success: false, message: e.message }); }
 });
 
 // Endpoint audit alternatif: catat barang kadaluarsa (tidak dipakai frontend saat ini).
 app.post('/api/audit/report-expired', async (req, res) => {
   try {
+    assertObject(req.body, 'Catatan kadaluarsa');
     const { productId, quantity, date } = req.body;
     const result = await firestoreService.addExpiredLog(req.user.uid, productId, { quantity, date });
     res.status(201).json({
       success: true,
       data: { id: result.id, monthYear: result.monthYear, totalRugi: result.totalRugi },
     });
-  } catch (e) { res.status(400).json({ success: false, message: e.message }); }
+  } catch (e) { res.status(e.status || 500).json({ success: false, message: e.message }); }
 });
 
 app.use('/api', productRoutes);
 app.use('/api/expenses', expenseRoutes);
 app.use('/api', ocrRoutes);
 app.use('/api/predict', predictRoutes);
+app.use('/api/margin', marginRoutes);
 app.use('/api/user', userRoutes);
 
 // ===== Sajikan hasil build frontend (Vite) — satu proses Express melayani API sekaligus
@@ -249,6 +278,7 @@ app.get(/^(?!\/api).*/, (req, res) => {
 });
 
 app.listen(PORT, () => {
+  require('./services/trainingScheduler').start();
   console.log(`Server sedang berjalan di http://localhost:${PORT}`);
   console.log(`Endpoint OCR siap diuji di http://localhost:${PORT}/api/ocr`);
 });

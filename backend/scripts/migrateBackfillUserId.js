@@ -1,7 +1,18 @@
 // One-time migration: isi field userId pada dokumen lama yang belum punya (sebelum fitur multi-tenant).
-// Aman dijalankan ulang (hanya menyentuh dokumen tanpa userId). Pakai: node scripts/migrateBackfillUserId.js <email>
+// Aman dijalankan ulang (hanya menyentuh dokumen tanpa userId). Pakai: node scripts/migrateBackfillUserId.js <email> [--apply --confirm-owner]
 // Terhubung ke: firebase.js, koleksi receipts/products/expired_logs/operational_expenses
 const { db, admin } = require('../firebase');
+const apply = process.argv.includes('--apply') && process.argv.includes('--confirm-owner') &&
+  !process.argv.includes('--dry-run');
+
+// Satu transaksi batch per dokumen mencegah penimpaan dan kehilangan sumber.
+async function relocate(doc, destination, data) {
+  if (!apply) return;
+  const batch = db.batch();
+  batch.create(destination, data);
+  batch.delete(doc.ref, { lastUpdateTime: doc.updateTime });
+  await batch.commit();
+}
 
 function slugify(name) {
   return name.toLowerCase().trim().replace(/\s+/g, '_').replace(/[^\w]/g, '');
@@ -14,7 +25,7 @@ async function migrateSimpleCollection(collectionName, uid) {
   for (const doc of snap.docs) {
     const data = doc.data();
     if (data.userId) continue;
-    await doc.ref.update({ userId: uid });
+    if (apply) await doc.ref.update({ userId: uid }, { lastUpdateTime: doc.updateTime });
     migrated += 1;
     console.log(`  [${collectionName}] ${doc.id} -> userId di-set`);
   }
@@ -31,8 +42,7 @@ async function migrateProducts(uid) {
 
     const oldId = doc.id;
     const newId = `${uid}_${slugify(data.itemName || oldId)}`;
-    await db.collection('products').doc(newId).set({ ...data, userId: uid });
-    await doc.ref.delete();
+    await relocate(doc, db.collection('products').doc(newId), { ...data, userId: uid });
     migrated += 1;
     console.log(`  [products] ${oldId} -> ${newId}`);
   }
@@ -49,8 +59,7 @@ async function migrateOperationalExpenses(uid) {
 
     const oldId = doc.id;
     const newId = `${uid}_${data.monthYear || oldId}`;
-    await db.collection('operational_expenses').doc(newId).set({ ...data, userId: uid });
-    await doc.ref.delete();
+    await relocate(doc, db.collection('operational_expenses').doc(newId), { ...data, userId: uid });
     migrated += 1;
     console.log(`  [operational_expenses] ${oldId} -> ${newId}`);
   }
@@ -58,9 +67,10 @@ async function migrateOperationalExpenses(uid) {
 }
 
 async function main() {
+  console.log(apply ? 'Mode tulis' : 'Pratinjau saja. Pastikan semua data tanpa pemilik berasal dari satu akun sebelum menerapkan.');
   const email = process.argv[2];
   if (!email) {
-    console.error('Pemakaian: node scripts/migrateBackfillUserId.js <email>');
+    console.error('Pemakaian: node scripts/migrateBackfillUserId.js <email> [--apply --confirm-owner]');
     process.exit(1);
   }
 
