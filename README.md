@@ -1,140 +1,125 @@
-# Kios Nadya (NOTARAID)
+# NOTARAID — Kios Nadya
 
-Aplikasi web manajemen warung/kios: scan nota foto & PDF otomatis dengan **PaddleOCR (`PP-OCRv4`)** melalui layanan Python `ml-service` (dengan fallback Tesseract untuk gambar), kategorisasi produk, kelola stok, catat barang kadaluarsa, audit finansial bulanan, dan prediksi tren potensi laba. Backend Express + Firebase (Firestore, Auth, Storage), frontend React + Vite, dan layanan ML/OCR FastAPI.
+NOTARAID (*NOTA Recognition, Analytics, and Intelligent Dashboard*) adalah aplikasi web untuk membantu pengelolaan nota kulakan supplier di UMKM Kios Nadya. Alurnya mulai dari unggah dan pembacaan nota otomatis (OCR), verifikasi item dan margin, pengelolaan stok dan barang kadaluarsa, perbandingan harga dengan marketplace online, sampai perkiraan potensi laba bulanan.
+
+Catatan penting: aplikasi ini **bukan sistem kasir (POS)**. Seluruh angka keuntungan yang tampil di dashboard dan hasil prediksi merupakan **potensi laba** dari barang yang tercatat pada nota pembelian supplier terverifikasi (dengan asumsi seluruh barang terjual), bukan laba aktual dari penjualan harian.
+
+## Fitur Utama
+
+- **Scan Nota & Verifikasi OCR** — Mendukung upload gambar (`JPG`, `PNG`, `WebP`, `HEIC`) dan `PDF` (hybrid: membaca teks PDF langsung, atau merender ke gambar jika PDF hasil scan), termasuk nota multi-halaman. Pembacaan teks memakai `PaddleOCR` (`ml-service`) dengan *parser* aturan format nota di backend, serta fallback ke `Tesseract.js` jika layanan Python sedang tidak berjalan.
+- **Daftar Produk & Barang Kadaluarsa** — Menyimpan katalog produk otomatis dari nota yang sudah diverifikasi, lengkap dengan kategori, filter kategori, pembaruan stok/harga, dan pencatatan kerugian barang kadaluarsa.
+- **Rekomendasi Margin (Random Forest)** — Memberi saran persentase margin per item saat verifikasi nota berdasarkan karakteristik produk, transaksi, dan riwayat margin sebelumnya. Pemilik tetap memegang keputusan akhir (bisa pakai, ubah, atau abaikan), dan hasil verifikasi masuk kembali sebagai data latih berikutnya.
+- **Prediksi Potensi Laba Bulanan (Ridge Regression)** — Menampilkan grafik histori potensi laba bulanan dan perkiraan satu bulan ke depan beserta kisaran indikatif (`± MAE uji`). Dilengkapi tombol **Perbarui Model** untuk melatih ulang menggunakan data terbaru milik akun.
+- **Cek Harga Stok (Marketplace)** — Membandingkan harga beli dari nota supplier offline dengan listing produk di Shopee dan Tokopedia melalui worker Apify dan cache Firestore. Ringkasan *Marketplace termurah* dan *Selisih harga* hanya dihitung untuk listing yang isi/kemasannya sebanding.
+- **Riwayat Audit & Sinkronisasi Real-Time** — Rekap bulanan biaya operasional, kerugian kadaluarsa, dan nota terverifikasi. Perubahan data didorong langsung ke tab/perangkat lain milik akun yang sama lewat Server-Sent Events (`/api/events`).
 
 ## Struktur Folder
 
+| Folder | Peran | Dokumentasi |
+|---|---|---|
+| `frontend/` | Antarmuka web React 19 + Vite + Chart.js | [frontend/README.md](frontend/README.md) |
+| `backend/` | API Express 5, autentikasi Firebase, Firestore, orkestrasi OCR/ML/worker | [backend/README.md](backend/README.md) |
+| `ml-service/` | Layanan FastAPI Python untuk PaddleOCR, Ridge Regression, dan Random Forest | [ml-service/README.md](ml-service/README.md) |
+| `marketplace-worker/` | Worker Python untuk mengambil dan mencocokkan harga Shopee & Tokopedia (Apify / browser) | [marketplace-worker/README.md](marketplace-worker/README.md) |
+| `model_ridge_notaraid/` | Artefak model bawaan Ridge Regression (`.joblib` + metadata `.json`) | [model_ridge_notaraid/README.md](model_ridge_notaraid/README.md) |
+| `model_rf_margin_notaraid/` | Artefak model bawaan Random Forest rekomendasi margin (`.joblib` + metadata `.json`) | [model_rf_margin_notaraid/README.md](model_rf_margin_notaraid/README.md) |
+
+## Arsitektur Singkat
+
 ```text
-ml-service/
-  app.py                              FastAPI endpoint GET /health & POST /ocr
-  ocr_paddle.py                       PaddleOCR PP-OCRv4, deskew, rekonstruksi Y-X, & konversi PDF
-  requirements.txt                    dependensi Python (FastAPI, PaddleOCR, PyMuPDF, OpenCV)
-  README.md                           panduan singkat instalasi & menjalankan ml-service
-
-backend/
-  index.js                            entry point Express, mount middleware + route nota
-  firebase.js                         init Firebase Admin SDK (Firestore + Storage)
-  controllers/                        handler tiap endpoint (produk, biaya, prediksi, OCR, user)
-  routes/                             definisi path/method tiap endpoint
-  services/                           logic inti: Firestore, ml-service/Tesseract OCR, parser regex, prediksi
-  middleware/                         autentikasi token & upload file (foto & PDF, maks 10 MB)
-  models/schema.js                    struktur dokumen Firestore, kategori produk, & rumus harga/laba
-  scripts/
-    migratePhase1Schema.js            migrasi skema Fase 1 (isSynthetic, marginDivalidasi, kategori)
-    migrateBackfillUserId.js          migrasi backfill userId dokumen lama
-    evaluateModel.js                  evaluasi model prediksi (MAE / MSE / R²) ke markdown
-  tests/
-    parser.test.js                    unit test parser OCR lintas format supplier
-
-frontend/
-  src/pages/
-    ScanNota/                         scan nota foto/PDF, OcrQualityBanner.jsx, verifikasi item
-    DaftarProduk/                     daftar produk, filter & edit kategori/kemasan
-    Dashboard/                        ringkasan laba & grafik prediksi
-    RiwayatAudit/                     audit bulanan & entri manual
-    BarangKadaluarsa/                 pencatatan & ringkasan barang kadaluarsa
-  src/components/                     komponen UI dipakai lintas halaman (Card, Modal, Sidebar, dst.)
-  src/services/                       panggilan API ke backend
-  src/context/                        state global (Auth & bulan terpilih)
-  src/utils/
-    categories.js                     daftar kategori produk standar
-    indoNumber.js                     helper format angka/tanggal Indonesia
+Browser (React / Vite :5173)
+        │  Authorization: Bearer <Firebase ID Token>
+        ▼
+Backend Express (:5000) ──► Firebase Auth, Firestore & Storage
+        ├──► ml-service FastAPI (:8000)  [OCR PaddleOCR, Ridge, Random Forest]
+        └──► Antrean scrape_jobs ──► marketplace-worker (Python + Apify)
 ```
 
-## Cara Menjalankan
+- Saat `ml-service` belum aktif, backend tetap bisa memakai fallback `Tesseract.js` untuk OCR gambar, rumus terstandar dari metadata JSON untuk prediksi Ridge, dan rata-rata margin per kategori untuk rekomendasi margin.
+- Untuk mode produksi, backend Express otomatis menyajikan hasil build `frontend/dist` setelah route `/api/*`, sehingga API dan web cukup berjalan dari satu server.
 
-**Prasyarat:** Python 3.10+ (disarankan 3.12), Node.js 18+, dan akun Firebase (Firestore + Authentication + Storage aktif).
+## Stack Teknologi
 
-### 1. Layanan OCR/ML (`ml-service`)
+- **Frontend:** React 19, Vite 8, React Router 7, Axios, Chart.js (`react-chartjs-2`), Firebase Web SDK, Lucide React, jsPDF
+- **Backend:** Node.js (CommonJS), Express 5, Firebase Admin SDK, Multer, Sharp, Tesseract.js
+- **ML & OCR Service:** Python, FastAPI, Uvicorn, PaddleOCR, scikit-learn, pandas, numpy, joblib, filelock
+- **Marketplace Worker:** Python, Apify Actors (`cliqtomedia~shopee-scraper`, `parsebird~tokopedia-search-scraper`), opsional Playwright
 
-```bash
+## Prasyarat Lokal
+
+- Node.js (disarankan versi LTS 20+) dan npm
+- Python 3.11 atau 3.12
+- Proyek Firebase dengan **Authentication**, **Cloud Firestore**, dan (opsional) **Storage** aktif
+- File kredensial `backend/serviceAccountKey.json` dan konfigurasi `backend/.env`
+- Token Apify (opsional, hanya dibutuhkan jika ingin mengambil harga Shopee/Tokopedia secara live)
+
+## Cara Menjalankan di Lokal
+
+Buka 3 terminal terpisah (tambah 1 terminal lagi jika ingin menjalankan worker marketplace).
+
+**1. Jalankan `ml-service` (port 8000)**
+
+```powershell
 cd ml-service
-pip install -r requirements.txt
-uvicorn app:app --host 127.0.0.1 --port 8000
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\uvicorn.exe app:app --host 127.0.0.1 --port 8000
 ```
 
-Endpoint aktif di `http://127.0.0.1:8000` (`GET /health` untuk cek status, `POST /ocr` untuk membaca foto atau PDF).
+**2. Jalankan `backend` (port 5000)**
 
-### 2. Backend
-
-```bash
+```powershell
 cd backend
 npm install
+npm run dev
 ```
 
-Taruh file **`serviceAccountKey.json`** (Firebase Console → Project Settings → Service Accounts → Generate new private key) di dalam folder `backend/`. File ini **jangan pernah di-commit ke git** (sudah masuk `.gitignore`).
+**3. Jalankan `frontend` (port 5173)**
 
-Secara default backend menghubungi `ml-service` di `http://127.0.0.1:8000` (bisa diubah lewat env `ML_SERVICE_URL`). Jika `ml-service` sedang tidak aktif, upload gambar masih bisa memakai fallback Tesseract lokal (khusus gambar; upload PDF membutuhkan `ml-service`).
-
-```bash
-npm run dev      # nodemon, auto-restart saat file berubah
-# atau
-npm start        # node biasa
-```
-
-Server jalan di `http://localhost:5000` (bisa diubah lewat env `PORT`).
-
-### 3. Frontend
-
-```bash
+```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-Buka `http://localhost:5173`. Secara default frontend memanggil backend di `http://localhost:5000/api` — jika backend jalan di alamat lain, set `VITE_API_URL` di file `.env` pada folder `frontend/`.
+**4. (Opsional) Jalankan `marketplace-worker`**
 
-## Cara Evaluasi Model (MAE / MSE / R²)
+Worker ini dibutuhkan jika halaman **Cek Harga Stok** dipakai untuk menarik harga online baru dari Shopee/Tokopedia.
 
-Model prediksi Potensi Laba sudah otomatis dievaluasi tiap kali endpoint `/api/predict/laba` dipanggil, tapi untuk laporan lengkap (dipakai pembahasan skripsi) jalankan script berikut dari folder `backend/`:
-
-```bash
-node scripts/evaluateModel.js <email> [n_bulan_histori]
+```powershell
+cd backend
+npm run worker:marketplace
 ```
 
-Contoh:
+Detail konfigurasi tiap komponen ada di README masing-masing folder.
 
-```bash
-node scripts/evaluateModel.js farrasfiqa05@gmail.com
-node scripts/evaluateModel.js farrasfiqa05@gmail.com 6   # opsional: batasi ke 6 bulan terakhir (default 12)
-```
+## Menjalankan Pengujian
 
-Script akan:
-1. Mengambil data nota terverifikasi asli milik akun tersebut dari Firestore.
-2. Menjalankan model yang sama dengan Dashboard untuk ketiga granularitas (Harian, Mingguan, Bulanan).
-3. Mencetak hasil MAE, MSE, dan R² ke terminal, sekaligus menyimpan laporan markdown ke `backend/scripts/output/evaluasi-model-<timestamp>.md`.
-
-Interpretasi R² yang dipakai: **≥ 0.7** kuat, **0.4–0.7** sedang, **< 0.4** lemah (wajar jika data masih sedikit).
-
-### Script lain
-
-```bash
-# Preview perubahan skema Fase 1 (aman, tidak mengubah Firestore)
-node scripts/migratePhase1Schema.js <email> --dry-run
-
-# Jalankan migrasi skema Fase 1 ke Firestore
-node scripts/migratePhase1Schema.js <email>
-```
-
-Mengisi default `isSynthetic`, `marginDivalidasi`, dan backfill `kategori` produk/item pada data lama.
-
-```bash
-node scripts/migrateBackfillUserId.js <email>
-```
-
-Migrasi satu kali untuk mengisi field `userId` pada dokumen Firestore lama yang dibuat sebelum fitur multi-akun ada. Aman dijalankan berkali-kali — hanya menyentuh dokumen yang belum punya `userId`.
-
-```bash
+```powershell
+# Backend (parser nota, mutasi Firestore & validasi, scheduler ML)
+cd backend
 npm run test:parser
+node --test tests/mutations.test.js tests/scheduler.test.js
+
+# Frontend (logika perbandingan harga stok)
+cd frontend
+node --test tests/stockPriceComparison.test.js
+npm run build
+
+# ML Service (model per akun & kontrol pelatihan)
+cd ml-service
+python -m unittest discover -s tests -v
+
+# Marketplace Worker (adapter Apify & pencocokan produk)
+cd marketplace-worker
+python -m unittest discover -s tests -v
 ```
 
-Menjalankan unit test parser OCR (`tests/parser.test.js`) — murni logika parsing teks, tidak butuh koneksi Firebase atau `ml-service`.
+## Catatan Keamanan Berkas
 
-## Alur Kerja Git
+Pastikan berkas berikut tidak pernah di-commit ke repositori publik:
 
-- Gunakan branch terpisah per kartu Kanban/fitur agar `main` tetap bersih:
-  - `feat/<nama-fitur>` untuk fitur baru (contoh: `feat/fase-4-ridge-prediction`)
-  - `fix/<nama-perbaikan>` untuk perbaikan bug (contoh: `fix/parser-nota-baru`)
-  - `chore/<nama-tugas>` untuk dokumentasi, config, atau perapihan repo
-- Gunakan prefix pesan commit yang konsisten (`feat:`, `fix:`, `chore:`, `docs:`, `test:`).
-- Pastikan `git status` tidak menyertakan file rahasia (`.env`, `serviceAccountKey.json`), `node_modules/`, `__pycache__/`, atau arsip `*.zip` sebelum push.
+- `backend/.env`
+- `backend/serviceAccountKey.json`
+- `marketplace-worker/.profiles/`
+- `ml-service/models/accounts/` (model hasil latih ulang per akun)

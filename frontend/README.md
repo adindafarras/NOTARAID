@@ -1,91 +1,119 @@
-# Kios Nadya — Frontend (NOTARAID)
+# Frontend NOTARAID (React + Vite)
 
-Aplikasi web React untuk pemilik warung: scan nota, kelola produk, catat barang kadaluarsa, audit finansial
-bulanan, dan lihat grafik prediksi potensi laba. React 19 + Vite, Firebase Auth di sisi client.
+Antarmuka web untuk pemilik Kios Nadya. Dibangun dengan React 19, Vite, React Router 7, dan Chart.js dengan dukungan tampilan desktop maupun layar kecil/mobile.
 
 ## Struktur Folder
 
-```
-src/
-  main.jsx                 entry point React
-  App.jsx                  definisi seluruh Route + provider global (Auth, Month)
-  firebaseConfig.js         init Firebase client SDK (Authentication)
-
-  pages/                    satu folder per halaman
-    Auth/                     Login, Register, ForgotPassword
-    Setup/                    onboarding nama warung (sekali, setelah register)
-    ScanNota/                 alur scan/upload nota → OCR → tabel Verifikasi → finalisasi
-    DaftarProduk/             list produk, edit harga, menu aksi (barang kadaluarsa)
-    BarangKadaluarsa/         daftar kejadian barang kadaluarsa per bulan
-    RiwayatAudit/             9 kartu ringkasan finansial + riwayat nota per bulan
-    Dashboard/                ringkasan kondisi terkini + grafik prediksi laba
-    Profil/                   ubah nama warung, email, kata sandi
-    LandingPage/              halaman publik sebelum login
-
-  components/                komponen UI dipakai lintas halaman
-    Card.jsx, Button.jsx, Input.jsx      elemen dasar
-    Modal/                                 shell modal + varian (Confirm, AuditPanel)
-    Toast/, LoadingOverlay/                notifikasi & indikator proses
-    Sidebar/                               navigasi utama dashboard
-    MonthPicker/                           dropdown pilih bulan/"Semua Periode"
-    ReceiptHistoryTable/                   tabel nota, dipakai Dashboard & Riwayat Audit
-    ProtectedRoute.jsx, PasswordInput.jsx
-
-  layouts/DashboardLayout.jsx  bingkai Sidebar + konten, dipakai semua halaman setelah login
-
-  context/
-    AuthContext.jsx             status login + profil user, dipakai ProtectedRoute & Sidebar
-    MonthContext.jsx            bulan/"Semua Periode" terpilih, dibagi Riwayat Audit ↔ Dashboard ↔ Barang Kadaluarsa
-
-  services/                    satu file per domain, isinya panggilan axios ke backend
-    api.js                       instance axios pusat + interceptor token Firebase
-    receiptService.js, productService.js, auditService.js
-
-  utils/
-    indoNumber.js                format angka ala Indonesia (titik ribuan, koma desimal) untuk input harga
-    month.js                     opsi bulan untuk MonthPicker + label "Semua Periode"
-
-  styles/variables.css          palet warna & token global (brand pink)
-```
-
-## Setup & Menjalankan
-
-**Prasyarat:** Node.js 18+, backend sudah jalan (lihat `backend/README.md`).
-
-```bash
-npm install
-npm run dev        # dev server, default http://localhost:5173
-npm run build       # build production ke folder dist/
-npm run preview     # jalankan hasil build secara lokal
-npm run lint         # cek ESLint
-```
-
-Secara default, semua request API diarahkan ke `http://localhost:5000/api` (lihat `src/services/api.js`). Kalau
-backend jalan di alamat lain, buat file `.env` di folder ini berisi:
-
-```
-VITE_API_URL=https://alamat-backend-kamu/api
+```text
+frontend/
+├── src/
+│   ├── App.jsx                   # Definisi route publik, setup, dan halaman dashboard
+│   ├── main.jsx                  # Entry point React
+│   ├── firebaseConfig.js         # Konfigurasi Firebase Web SDK (Authentication)
+│   ├── context/
+│   │   ├── AuthContext.jsx       # State login/logout & profil warung pengguna
+│   │   └── MonthContext.jsx      # Pilihan periode bulan aktif lintas halaman
+│   ├── layouts/                  # Layout utama halaman setelah login (Sidebar + konten)
+│   ├── pages/
+│   │   ├── LandingPage/          # Halaman pengenalan NOTARAID
+│   │   ├── Auth/                 # Login, Register, ForgotPassword
+│   │   ├── Setup/                # Pengisian nama warung setelah registrasi
+│   │   ├── Dashboard/            # Ringkasan KPI & grafik prediksi laba bulanan (Ridge)
+│   │   ├── ScanNota/             # Upload nota (gambar/PDF/multi-halaman) & verifikasi hasil OCR + margin RF
+│   │   ├── DaftarProduk/         # Tabel master produk, filter kategori, edit stok & harga
+│   │   ├── CekHargaStok/         # Perbandingan harga supplier offline vs Shopee & Tokopedia
+│   │   ├── BarangKadaluarsa/     # Pencatatan dan riwayat kerugian barang kadaluarsa
+│   │   ├── RiwayatAudit/         # Audit finansial bulanan & riwayat nota
+│   │   └── Profil/               # Pengaturan profil warung
+│   ├── components/
+│   │   ├── CategorySelect/       # Dropdown kategori produk yang bisa di-scroll
+│   │   ├── InfoTooltip/          # Tooltip penjelasan metrik
+│   │   ├── LoadingOverlay/       # Indikator proses loading
+│   │   ├── Modal/                # Komponen dialog modal umum
+│   │   ├── MonthPicker/          # Pemilih bulan/periode
+│   │   ├── ProductSearchField/   # Kolom pencarian produk dengan saran dropdown
+│   │   ├── ReceiptHistoryTable/  # Tabel riwayat nota
+│   │   ├── ScanNota/             # Sub-komponen verifikasi, edit item, dan banner rekomendasi margin
+│   │   ├── Sidebar/              # Navigasi samping
+│   │   ├── Toast/                # Notifikasi sukses/peringatan/gagal
+│   │   ├── Button.jsx, Card.jsx, Input.jsx, PasswordInput.jsx
+│   │   ├── ProtectedRoute.jsx    # Proteksi halaman login & wajib setup warung
+│   │   └── ReceiptImage.jsx      # Penampil foto nota terautentikasi
+│   ├── services/
+│   │   ├── api.js                # Instance Axios + auto-attach Bearer token & retry saat 401
+│   │   ├── auditService.js       # Endpoint biaya operasional & audit
+│   │   ├── liveSync.js           # Klien SSE (/api/events) untuk refresh data otomatis lintas tab
+│   │   ├── marginService.js      # Rekomendasi & retrain Random Forest margin
+│   │   ├── productService.js     # Master produk, log kadaluarsa, harga & job marketplace
+│   │   └── receiptService.js     # Upload OCR, CRUD nota, verifikasi, margin item, multi-halaman
+│   └── utils/
+│       ├── categories.js                 # Daftar kategori produk
+│       ├── indoNumber.js                 # Format & parsing angka Rupiah/desimal Indonesia
+│       ├── invoicePrice.js               # Perhitungan harga beli bersih/jual dari item nota
+│       ├── marginRecommendationPreview.js# Preview dampak margin ke harga jual
+│       ├── month.js                      # Helper manipulasi bulan
+│       ├── stockPriceComparison.js       # Perhitungan perbandingan offline vs online (1 link terbaik per platform)
+│       ├── uploadError.js                # Penerjemah error upload/OCR ke bahasa sederhana
+│       ├── useBodyScrollLock.js
+│       └── useIsMobile.js
+└── tests/
+    └── stockPriceComparison.test.js      # Unit test logika perbandingan harga stok
 ```
 
-## Alur Autentikasi
+## Peta Route
 
-`firebaseConfig.js` menginisialisasi Firebase Auth di browser. `AuthContext.jsx` memantau status login
-(`onAuthStateChanged`) dan mengambil profil (`/user/profile`) sekaligus — kalau user belum pernah isi nama
-warung, diarahkan ke halaman Setup lebih dulu (`ProtectedRoute.jsx`). Tiap request API otomatis ditempeli
-`Authorization: Bearer <ID Token>` oleh interceptor di `services/api.js`; kalau token kedaluwarsa saat request
-jalan, interceptor refresh paksa lalu mengulang request itu sekali sebelum menyerah dan logout.
-
-## Peta Halaman
-
-| Route | Halaman | Butuh Setup? |
+| Path | Akses | Keterangan |
 |---|---|---|
-| `/` | Landing Page (publik) | – |
-| `/login`, `/register`, `/forgot-password` | Auth (publik) | – |
-| `/setup` | Isi nama warung | Login saja |
-| `/dashboard` | Ringkasan + grafik prediksi laba | Login + Setup |
-| `/scan-nota` | Scan/upload nota baru | Login + Setup |
-| `/scan-nota/edit/:id` | Edit nota tersimpan (dari Riwayat Audit) | Login + Setup |
-| `/daftar-produk` | Kelola produk & stok | Login + Setup |
-| `/barang-kadaluarsa` | Daftar kejadian kadaluarsa | Login + Setup |
-| `/audit-history` | Riwayat Audit (9 kartu + riwayat nota) | Login + Setup |
-| `/profil` | Profil akun | Login + Setup |
+| `/` | Publik | Landing page |
+| `/login`, `/register`, `/forgot-password` | Publik | Autentikasi Firebase |
+| `/setup` | Login | Wajib isi profil warung sebelum masuk dashboard |
+| `/dashboard` | Login + Setup | Ringkasan KPI & grafik prediksi potensi laba bulanan (Ridge) |
+| `/scan-nota` | Login + Setup | Upload & verifikasi nota baru |
+| `/scan-nota/edit/:id` | Login + Setup | Edit nota tersimpan/terverifikasi & tambah foto halaman lanjutan |
+| `/daftar-produk` | Login + Setup | Daftar produk, kolom & filter kategori, edit harga/stok |
+| `/cek-harga-stok` | Login + Setup | Perbandingan harga supplier offline vs Shopee & Tokopedia |
+| `/barang-kadaluarsa` | Login + Setup | Pencatatan dan riwayat barang kadaluarsa |
+| `/audit-history` | Login + Setup | Riwayat audit finansial & daftar nota |
+| `/profil` | Login + Setup | Informasi profil warung |
+
+## Persiapan & Konfigurasi
+
+1. Install dependensi:
+
+```powershell
+cd frontend
+npm install
+```
+
+2. Secara default `src/services/api.js` mengarah ke `http://localhost:5000/api`. Jika backend berjalan di alamat lain, buat `frontend/.env`:
+
+```dotenv
+VITE_API_URL=http://localhost:5000/api
+```
+
+3. Konfigurasi Firebase Web SDK sudah berada di `src/firebaseConfig.js`.
+
+## Alur Penting di Sisi Klien
+
+- **Autentikasi & Retry Token:** `src/services/api.js` menempelkan Firebase ID token ke setiap request API dan melakukan refresh token otomatis jika backend mengembalikan `401`. Request otomatis dibatalkan jika akun pengguna berganti.
+- **Sinkronisasi Real-Time:** `src/services/liveSync.js` membuka koneksi SSE ke `/api/events` sehingga perubahan nota atau produk di perangkat/tab lain langsung memicu pembaruan data tanpa refresh manual.
+- **Perilaku Cek Harga Stok:** Setelah memilih produk dari saran dropdown, pengguna menekan `Enter` atau tombol **Cari harga** untuk menampilkan hasil (dengan kartu loading). Hasil pencarian dipertahankan di `sessionStorage` saat pengguna berpindah ke link **Lihat nota** / tab lain dan kembali, sampai pengguna menekan tombol `X` untuk menghapus pencarian.
+
+## Perintah Dev, Build & Pengujian
+
+```powershell
+# Jalankan server dev (http://localhost:5173)
+npm run dev
+
+# Build produksi ke folder dist/
+npm run build
+
+# Preview hasil build lokal
+npm run preview
+
+# Linting
+npm run lint
+
+# Unit test logika perbandingan harga stok
+node --test tests/stockPriceComparison.test.js
+```

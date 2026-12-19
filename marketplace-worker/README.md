@@ -1,53 +1,89 @@
-# Uji lokal Cek Harga Stok
+# Marketplace Worker NOTARAID
 
-Mode bawaan menampilkan harga tersimpan. Proses pengambilan berjalan melalui satu worker terpisah. API dan worker memakai konfigurasi dari `backend/.env` yang sama dan mengakses Firestore melalui Admin SDK.
+Worker Python ini bertugas mengambil referensi harga produk dari Shopee dan Tokopedia untuk halaman **Cek Harga Stok**. API backend dan worker berbagi konfigurasi dari `backend/.env` serta membaca/menulis Firestore melalui Admin SDK (dijalankan dari `backend/scripts/marketplaceWorker.js`).
 
-## Pengambilan otomatis melalui Apify
+## File Utama
 
-Konfigurasi satu kali oleh pengelola aplikasi di `backend/.env` yang diabaikan Git.
+- `marketplace_provider.py` — Integrasi Apify Actor dan pemetaan respons masing-masing Actor ke format standar aplikasi (`namaProduk`, `harga`, `hargaAsli`, `rating`, `terjual` / `terjualTeks`, `namaToko`, `kotaToko`, `url`).
+- `scrape.py` — Ekstraksi identitas kemasan/varian, normalisasi harga, pemfilteran listing yang sebanding, dan dukungan pengambilan berbasis browser.
+- `setup_session.py` — Penyiapan profil Chrome terpisah untuk mode `system_browser`.
+- `live-selectors.json` — Konfigurasi URL pencarian dan selector CSS untuk mode browser.
+- `requirements.txt` — Dependensi Python worker.
+- `tests/` — Unit test untuk pemetaan provider Apify dan pencocokan produk (`test_marketplace_provider.py`, `test_scrape.py`).
+
+## Mode Utama: Apify
+
+Tambahkan pengaturan berikut di `backend/.env`:
 
 ```dotenv
 MARKETPLACE_SOURCE=live
 MARKETPLACE_PROVIDER=apify
 MARKETPLACE_PLATFORMS=shopee,tokopedia
-APIFY_API_TOKEN=TOKEN_AKUN_APIFY
+APIFY_API_TOKEN=<apify-token>
+APIFY_SHOPEE_ACTOR=cliqtomedia~shopee-scraper
+APIFY_TOKOPEDIA_ACTOR=parsebird~tokopedia-search-scraper
+APIFY_MAX_ITEMS=10
+APIFY_MAX_PAGES=1
+MARKETPLACE_TTL_HOURS=24
 ```
 
-Isi token dari halaman Integrations di Apify Console. Mulai ulang API dan jalankan `node backend/scripts/marketplaceWorker.js`. Di Cek Harga Stok, cari satu produk dan pilih hasilnya. Worker meminta data dari dua Actor secara terpisah dan aplikasi menampilkan hasil yang cocok bersama harga nota.
+### Actor yang Didukung
 
-Worker memakai akun Apify milik pengelola dengan batas permintaan 20 baris dan maksimum US$0,12 per proses Actor. Pencarian melibatkan satu proses per marketplace saat cache enam jam belum tersedia. Kuota dan akses Actor mengikuti paket akun Apify. Baris dengan harga rentang, varian belum pasti, atau isi kemasan belum diketahui tidak menentukan harga terbaik. Harga yang sebelumnya tercatat tetap tersedia.
+- **Shopee (aktif):** `cliqtomedia~shopee-scraper`. Adapter juga sudah tersedia untuk `gio21~shopee-scraper`, `lergassy~shopee-scraper`, dan `sian.agency~shopee-product-scraper` jika sewaktu-waktu ingin mengganti Actor lewat `APIFY_SHOPEE_ACTOR`.
+- **Tokopedia (aktif):** `parsebird~tokopedia-search-scraper`.
 
-## Pengambilan otomatis dengan sesi akun sistem
+### Penghematan Kredit & Batasan
 
-Pada `backend/.env` gunakan `MARKETPLACE_SOURCE=live`, `MARKETPLACE_PROVIDER=system_browser`, serta `MARKETPLACE_PLATFORMS=shopee,tokopedia`. Mulai ulang backend setelah mengubah pengaturan.
+- Worker membatasi `APIFY_MAX_ITEMS=10` (bisa diatur 1–20, default kode 15) dan `APIFY_MAX_PAGES=1` (maks. 3), serta memakai batas biaya per proses Actor agar kuota paket gratis Apify tidak cepat habis.
+- Cache hasil disimpan di Firestore dengan masa berlaku `MARKETPLACE_TTL_HOURS` (default kode 6 jam; di proyek disetel 24 jam saat uji coba). Selama cache belum kedaluwarsa, membuka ulang produk tidak memanggil Apify kecuali pengguna menekan **Perbarui harga online**.
+- Jika Actor mengembalikan pesan batas kuota harian (misalnya status `provider_limit`), error disimpan dengan jelas tanpa menghapus cache harga lama yang sudah ada.
 
-Pengelola menyiapkan satu profil Chrome terpisah untuk setiap marketplace dari komputer tempat worker berjalan. Hentikan worker ketika membuka profil untuk penyiapan atau perpanjangan sesi.
+## Cara Perbandingan Harga Bekerja
+
+- Untuk setiap platform (Shopee dan Tokopedia), antarmuka **Cek Harga Stok** menampilkan **1 rekomendasi listing terbaik**.
+- Angka **Marketplace termurah** dan **Selisih harga** hanya dihitung apabila listing memiliki ukuran/isi kemasan dan varian yang sebanding dengan data nota supplier. Listing dengan harga rentang, isi belum pasti, atau varian belum terverifikasi tetap boleh tampil sebagai referensi, tetapi tidak ikut menentukan harga terbaik agar perbandingan tidak menyesatkan.
+
+## Mode Alternatif
+
+### 1. Sesi Browser Lokal (`system_browser`)
+
+Jika tidak memakai Apify, atur `MARKETPLACE_PROVIDER=system_browser` di `backend/.env`, install Playwright dan dependensi Python, lalu siapkan sesi Chrome per platform:
 
 ```powershell
+python -m venv marketplace-worker/.venv
+& ./marketplace-worker/.venv/Scripts/python.exe -m pip install -r marketplace-worker/requirements.txt
+
 node backend/scripts/marketplaceWorker.js --setup-session tokopedia
 node backend/scripts/marketplaceWorker.js --setup-session shopee
 node backend/scripts/marketplaceWorker.js
 ```
 
-Pada dua perintah penyiapan, pengelola masuk langsung di halaman marketplace yang dibuka Chrome, lalu mengetik `SIMPAN` saat halaman akun atau beranda terlihat. Password masuk ke halaman marketplace. Profil disimpan di `marketplace-worker/.profiles/` yang diabaikan Git. `MARKETPLACE_PROFILE_ROOT` boleh menunjuk folder pribadi lain. Gunakan satu worker untuk profil tersebut.
+Profil browser disimpan di `marketplace-worker/.profiles/` (diabaikan oleh Git).
 
-Pengguna web cukup memilih produk. Worker membuka halaman pencarian menggunakan profil sistem. Saat marketplace meminta login ulang atau verifikasi, worker menyimpan statusnya dan halaman tetap menampilkan harga sebelumnya jika ada. Pengelola mengulang penyiapan profil bila perlu. Keberhasilan pencarian dengan akun perlu diperiksa langsung per platform.
+### 2. Data Contoh (`sample`)
 
-## Pilot dengan akses otomatis yang diizinkan
+Set `MARKETPLACE_SOURCE=sample` di `backend/.env` untuk mencoba antarmuka Cek Harga Stok tanpa memanggil layanan eksternal.
 
-Pasang dependensi ke lingkungan Python khusus dari folder proyek.
+## Menjalankan Worker, Uji CLI & Unit Test
 
 ```powershell
-python -m venv marketplace-worker/.venv
-& ./marketplace-worker/.venv/Scripts/python.exe -m pip install -r marketplace-worker/requirements.txt
+# Jalankan worker antrean scrape_jobs (dari folder backend)
+cd backend
+npm run worker:marketplace
+
+# Uji cepat koneksi Actor Apify dari CLI
+npm run worker:test-apify
+
+# Atau sertakan kata kunci produk tertentu
+node scripts/marketplaceWorker.js --test-apify "Ale Ale Cocopandan 180ml"
+
+# Unit test Python
+cd ../marketplace-worker
+python -m unittest discover -s tests -v
 ```
 
-Worker otomatis memakai Google Chrome yang terpasang di direktori Program Files Windows. `MARKETPLACE_BROWSER_CHANNEL=chrome` juga bisa dipakai untuk memilih Chrome secara eksplisit. Jika memakai Chromium Playwright, pasang browser dengan `& ./marketplace-worker/.venv/Scripts/python.exe -m playwright install chromium`.
+Catatan: `backend/scripts/marketplaceWorker.js` otomatis mencari `marketplace-worker/.venv` terlebih dahulu dan beralih ke `python` sistem jika `.venv` lokal bermasalah.
 
-Gunakan `MARKETPLACE_SOURCE=live` dan masukkan platform yang diizinkan pada `MARKETPLACE_PLATFORMS`, misalnya `shopee,tokopedia` jika keduanya tersedia. Terapkan variabel ini untuk API dan worker, lalu mulai ulang API dan jalankan `node backend/scripts/marketplaceWorker.js`. Worker membaca URL pencarian dan kandidat selector dari `live-selectors.json`. Kandidat ini perlu diverifikasi pada halaman yang dapat diakses saat uji pertama. Jika markup berbeda, gunakan `MARKETPLACE_LIVE_CONFIG` untuk menunjuk ke konfigurasi pengganti. Setiap platform memuat `url` dengan placeholder `{keyword}` dan objek `selectors`. Selector `price` harus menunjuk harga untuk varian tersebut. Selector opsional `qualification` membaca keterangan voucher atau pilihan varian. Mulai dari satu produk. Worker membuka satu halaman hasil per job.
+## Koleksi Firestore
 
-Cache bawaan enam jam, bisa diubah melalui `MARKETPLACE_TTL_HOURS`. Job gagal juga memiliki jeda sebelum pengulangan. Jika Chrome atau halaman sumber gagal, cache produk dan platform yang sudah ada dipertahankan.
-
-## Firestore
-
-`marketplace_prices` dan `scrape_jobs` diakses lewat endpoint Express yang memeriksa pemilik produk. Jangan tambahkan izin klien langsung untuk kedua koleksi pada konfigurasi Firebase. Periksa aturan yang aktif sebelum publikasi, terutama aturan wildcard lama yang mungkin memberi izin secara umum. Query saat ini memakai filter kesetaraan untuk akun dan produk pada harga, serta status pada antrean.
+Data disimpan di `marketplace_prices` (cache harga per produk dan platform) dan `scrape_jobs` (antrean tugas pencarian). Keduanya hanya diakses melalui backend Express/Admin SDK, bukan langsung dari klien browser.

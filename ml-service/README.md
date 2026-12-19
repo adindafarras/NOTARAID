@@ -1,53 +1,79 @@
-# NOTARAID ML & OCR Service (Python + FastAPI)
+# ML & OCR Service NOTARAID (`ml-service`)
 
-Layanan internal Python untuk memproses:
-1. **OCR Nota** (JPG, PNG, HEIC, dan PDF multi-halaman) menggunakan **PaddleOCR (PP-OCRv4)**.
-2. **Prediksi Potensi Laba Bulanan** menggunakan **Ridge Regression** (`rolling_3`, `lag_1_total_kuantitas`).
-3. **Rekomendasi Margin Per Item** menggunakan **Random Forest Regression** (6 fitur inti + kebijakan *cold start*).
+Layanan FastAPI Python untuk menangani tiga proses utama di sisi server ML:
 
-## Instalasi
+1. **OCR Nota (`ocr_paddle.py`)** — Ekstraksi teks nota menggunakan `PaddleOCR` untuk file gambar (`JPG`, `PNG`, `WebP`, `HEIC`) maupun `PDF` (hybrid: teks PDF langsung atau render ke gambar jika hasil scan), termasuk pemotongan/tiling otomatis untuk struk panjang.
+2. **Prediksi Potensi Laba Bulanan (`ridge_service.py`)** — Inferensi dan pelatihan ulang model Ridge Regression per akun.
+3. **Rekomendasi Margin (`margin_service.py`)** — Inferensi dan pelatihan ulang model Random Forest Regression per akun.
 
-```bash
+## Struktur Folder
+
+```text
+ml-service/
+├── app.py                    # Entry point FastAPI, proteksi akses internal, dan routing
+├── ocr_paddle.py             # Mesin PaddleOCR + pemrosesan gambar/PDF/HEIC
+├── ridge_service.py          # Agregasi bulanan, inferensi, & retrain Ridge Regression
+├── margin_service.py         # Fitur kronologis, inferensi, cold-start, & retrain Random Forest
+├── account_model_store.py    # Penyimpanan model per akun (atomik + backup .previous)
+├── training_control.py       # Validasi baris, deteksi perubahan data, & penjaga promosi model
+├── requirements.txt          # Dependensi utama runtime
+├── requirements-test.txt     # Dependensi untuk pengujian
+└── tests/
+    ├── test_account_models.py
+    └── test_training_control.py
+```
+
+## Penyimpanan Model: Bawaan vs Per Akun
+
+- **Model bawaan (hasil Colab):** Dibaca langsung dari root repositori (`../model_ridge_notaraid/` dan `../model_rf_margin_notaraid/`). Lokasinya dapat diubah melalui environment variable `ML_BASELINE_MODELS_DIR`.
+- **Model per akun (hasil retrain di aplikasi):** Disimpan terisolasi di `ml-service/models/accounts/{ridge,rf_margin}/<accountKey>.joblib` (diabaikan Git) dengan file cadangan `.previous`.
+- **Penjaga promosi (`training_control.py`):** Sebelum model baru dipublikasikan sebagai model aktif akun, sistem membandingkannya dengan model aktif pada baris uji yang sama. Model kandidat ditolak apabila `MAE` atau `RMSE` lebih buruk dari model aktif, atau jika `R²` bernilai negatif pada periode uji.
+
+## Keamanan Akses Internal
+
+Semua endpoint selain `GET /health` dilindungi oleh `require_internal_ml_access` di `app.py`:
+
+- Jika environment variable `ML_SERVICE_TOKEN` diisi, setiap request wajib membawa header `Authorization: Bearer <ML_SERVICE_TOKEN>` yang cocok (di backend `backend/.env` harus diisi nilai yang sama).
+- Jika `ML_SERVICE_TOKEN` kosong, layanan hanya menerima koneksi dari localhost (`127.0.0.1` atau `::1`).
+
+## Daftar Endpoint
+
+| Method | Path | Keterangan |
+|---|---|---|
+| `GET` | `/health` | Cek status layanan dan apakah PaddleOCR, Ridge, serta Random Forest sudah termuat |
+| `POST` | `/ocr` | Upload file nota (`file`, maks. 25 MB di sisi FastAPI; dibatasi 10 MB di middleware Express) |
+| `POST` | `/predict/ridge` | Prediksi potensi laba bulanan Ridge (baseline atau sesuai `accountKey`) |
+| `POST` | `/accounts/predict/ridge` | Alias khusus backend untuk prediksi Ridge per akun |
+| `POST` | `/predict/ridge/retrain` | Latih ulang model Ridge untuk `accountKey` tertentu |
+| `POST` | `/accounts/ridge/retrain` | Alias khusus backend untuk retrain Ridge per akun |
+| `POST` | `/margin/recommend` | Rekomendasi margin per item (baseline atau sesuai `accountKey`) |
+| `POST` | `/accounts/margin/recommend` | Alias khusus backend untuk rekomendasi margin per akun |
+| `POST` | `/margin/retrain` | Latih ulang model Random Forest margin untuk `accountKey` tertentu |
+| `POST` | `/accounts/margin/retrain` | Alias khusus backend untuk retrain Random Forest per akun |
+| `POST` | `/accounts/status` | Ringkasan status kesiapan & progres data latih kedua model (`ridge` dan `rf_margin`) untuk satu akun |
+
+## Instalasi & Menjalankan
+
+Disarankan memakai Python 3.11 atau 3.12.
+
+```powershell
 cd ml-service
-pip install -r requirements.txt
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+# Jalankan server (port default 8000, cocok dengan ML_SERVICE_URL backend)
+.\.venv\Scripts\uvicorn.exe app:app --host 127.0.0.1 --port 8000
 ```
 
-## Menjalankan Layanan
+Saat startup, `app.py` mencoba melakukan preload PaddleOCR, model Ridge, dan model Random Forest. Jika salah satu gagal dimuat, server tetap menyala dan mencatat pesan peringatan di log terminal.
 
-```bash
-uvicorn app:app --host 127.0.0.1 --port 8000
+## Menjalankan Unit Test
+
+```powershell
+cd ml-service
+python -m unittest discover -s tests -v
 ```
 
-Secara default, backend Express membaca `ML_SERVICE_URL=http://127.0.0.1:8000`.
-
-## Model per akun
-
-Express membentuk `accountKey` dari UID Firebase yang terverifikasi dan memakai endpoint internal `/accounts`. Model Ridge dan RF yang dilatih ulang disimpan secara terpisah per akun di `models/accounts/`. Akun yang belum retrain memakai artefak bawaan. Mode fallback ketika Python tidak tersedia tetap memakai metadata bawaan, dan saran margin masih dapat memakai riwayat dari akun yang sedang login.
-
-Untuk deployment dengan dua layanan terpisah, tetapkan `ML_SERVICE_TOKEN` yang sama pada Express dan FastAPI, dan gunakan jaringan internal atau HTTPS. Tanpa token, endpoint model menerima koneksi loopback saja. Proses Express dan FastAPI harus diperbarui bersama, karena Express memakai path `/accounts` untuk menghindari retrain global pada FastAPI versi lama.
-
-Jika filesystem deployment bisa terhapus saat restart atau redeploy, arahkan `ML_ACCOUNT_MODELS_DIR` di FastAPI ke volume persisten. Gunakan volume yang sama antarproses FastAPI jika menjalankan beberapa instance. Model bawaan yang dikirim bersama aplikasi tetap digunakan sebagai cadangan. Artefak akun lokal dikecualikan dari Git.
-
-Model bawaan dibaca dari ekspor Colab di folder `model_ridge_notaraid/` dan `model_rf_margin_notaraid/` pada root repositori. Sertakan kedua folder dalam deployment, atau atur `ML_BASELINE_MODELS_DIR` ke direktori induknya pada masing-masing layanan. Artefak hasil retrain global lama di `ml-service/models/ridge/` dan `ml-service/models/rf_margin/` tetap tersimpan. Sistem tidak memakainya karena pemilik artefak tersebut belum tercatat.
-
-## Endpoint
-
-- `GET /health` — cek status layanan dan status model Ridge & Random Forest
-- `POST /ocr` — `multipart/form-data` dengan field `file` (JPG, PNG, HEIC, atau PDF)
-- `POST /accounts/predict/ridge` — hitung deret bulanan dan prediksi potensi laba 1 bulan ke depan
-- `POST /accounts/predict/ridge/retrain` — latih ulang Ridge dari histori nota akun
-- `POST /accounts/margin/recommend` — rekomendasikan margin (%) individual per item nota
-- `POST /accounts/margin/retrain` — latih ulang Random Forest dari item tervalidasi akun
-
-Path internal tanpa awalan `/accounts` tetap tersedia untuk kompatibilitas. Semua permintaan retrain wajib menyertakan `accountKey`.
-
-## Pemeliharaan model akun
-
-Jalankan FastAPI dari folder ini dengan Python 3.11 dan dependensi requirements.txt.
-Pasang juga requirements-test.txt untuk pengujian. Jalankan `python -m unittest discover -s tests`.
-Gunakan `python -m uvicorn app:app --host 127.0.0.1 --port 8000` untuk server lokal.
-Status OCR dan status kedua model tercantum pada GET /health. Uji PDF digital tidak memerlukan Paddle.
-
-Backend memeriksa profil pengguna semenit setelah mulai dan setiap enam jam. Set ML_AUTO_RETRAIN=false di backend untuk mematikan jadwal. GET /api/predict/status membutuhkan Firebase Bearer. Perhatikan bahwa notifikasi tidak tersedia jika FastAPI mati.
-Ridge memakai minimal delapan bulan selesai dengan nota. RF membutuhkan minimal 100 item dari lima nota dan 20 perubahan setelah pelatihan atau penolakan. Hanya data terverifikasi non-sintetis yang masuk.
-Folder akun menyimpan .joblib, .previous, .status dan .lock. Lindungi akses tulis dan cadangkan folder ini. Jangan memuat artefak dari sumber yang tidak dipercaya.
+Untuk dokumentasi detail tiap model dan alur integrasinya dengan Express, lihat:
+- [../model_ridge_notaraid/README.md](../model_ridge_notaraid/README.md)
+- [../model_rf_margin_notaraid/README.md](../model_rf_margin_notaraid/README.md)
