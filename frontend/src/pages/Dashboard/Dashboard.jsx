@@ -1,4 +1,5 @@
 // Halaman Dashboard. Terhubung ke: SummaryCards.jsx, ProfitChart.jsx, TransactionTable.jsx, components/MonthPicker/MonthPicker.jsx
+import ModelStatus from './ModelStatus';
 import SummaryCards from './SummaryCards';
 import ProfitChart from './ProfitChart';
 import TransactionTable from './TransactionTable';
@@ -13,6 +14,7 @@ function Dashboard() {
         <MonthPicker />
       </div>
       <SummaryCards />
+      <ModelStatus />
       <ProfitChart />
       <TransactionTable />
     </div>

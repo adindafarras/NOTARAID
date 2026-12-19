@@ -1,6 +1,6 @@
 // Halaman Scan Nota: upload/scan -> OCR -> Verifikasi -> Finalisasi (state machine Draft/Terverifikasi).
 // Terhubung ke: services/receiptService.js, StartCard/UploadCard/CameraModal/VerificationTable/NotaPreviewPanel/ReceiptInfoPanel/EditItemModal/EditReceiptInfoModal
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Card from '../../components/Card';
 import Toast from '../../components/Toast/Toast';
@@ -15,7 +15,10 @@ import ReceiptInfoPanel from './ReceiptInfoPanel';
 import EditItemModal from './EditItemModal';
 import EditReceiptInfoModal from './EditReceiptInfoModal';
 import OcrQualityBanner from './OcrQualityBanner';
+import MarginRecommendationBanner from './MarginRecommendationBanner';
 import { buildUploadErrorToast } from '../../utils/uploadError';
+import { buildPreviewMarginRecommendations } from '../../utils/marginRecommendationPreview';
+import { recommendMargins, retrainMarginModel } from '../../services/marginService';
 import {
   runOcr,
   createReceipt,
@@ -23,6 +26,7 @@ import {
   getReceipt,
   deleteReceipt,
   addItemToReceipt,
+  updateItemMargin,
   updateReceiptItem,
   deleteReceiptItem,
   updateAllItemsMargin,
@@ -82,6 +86,11 @@ function findFinalizeBlocker(items) {
   return null;
 }
 
+function formatRfModelVersion(rawVersion) {
+  const match = String(rawVersion || '').match(/v(\d+\.\d+)/i);
+  return match ? `Random Forest \u00b7 v${match[1]}` : 'Random Forest';
+}
+
 export default function ScanNota() {
   const { id: editReceiptId } = useParams();
   const isEditMode = !!editReceiptId;
@@ -107,6 +116,100 @@ export default function ScanNota() {
 
   const [globalMarginInput, setGlobalMarginInput] = useState('');
   const [isSavingGlobalMargin, setIsSavingGlobalMargin] = useState(false);
+  const [applyingRecIndex, setApplyingRecIndex] = useState(null);
+  const [isApplyingAllRecs, setIsApplyingAllRecs] = useState(false);
+  const [mlRecPayload, setMlRecPayload] = useState(null);
+  const [retrainVersionBump, setRetrainVersionBump] = useState(0);
+  const [isRetrainingMargin, setIsRetrainingMargin] = useState(false);
+
+  const receiptId = receipt?.id;
+  const receiptDate = receipt?.date;
+  const receiptItems = receipt?.items;
+
+  // Kunci dependensi khusus field non-margin agar mengubah margin tidak memicu ulang panggilan ML.
+  const recItemsSignature = useMemo(() => {
+    const items = receiptItems || [];
+    return JSON.stringify(
+      items.map((it) => ({
+        itemName: it.itemName || '',
+        kategori: it.kategori || '',
+        satuanKemasan: it.satuanKemasan || '',
+        isiPerSatuan: Number(it.isiPerSatuan) || 1,
+        hargaBeli: Number(it.hargaBeli) || 0,
+        hargaBeliBersih: Number(it.hargaBeliBersih ?? it.hargaBeli ?? 0),
+        qty: Number(it.qty) || 0,
+        diskon: Number(it.diskon) || 0,
+        persentaseDiskon: it.persentaseDiskon ?? null,
+      }))
+    );
+  }, [receiptItems]);
+
+  const recommendationRequest = useMemo(() => ({
+    receiptId,
+    receiptDate,
+    items: JSON.parse(recItemsSignature),
+    revision: retrainVersionBump,
+  }), [receiptId, receiptDate, recItemsSignature, retrainVersionBump]);
+
+  useEffect(() => {
+    if (!recommendationRequest.receiptId || recommendationRequest.items.length === 0) return;
+
+    let cancelled = false;
+    const fetchRecommendations = async () => {
+      try {
+        const data = await recommendMargins(recommendationRequest);
+        if (!cancelled) {
+          setMlRecPayload({ request: recommendationRequest, data });
+        }
+      } catch (err) {
+        console.warn('[ScanNota] Fallback ke preview rekomendasi lokal:', err.message);
+        if (!cancelled) {
+          setMlRecPayload(null);
+        }
+      }
+    };
+
+    fetchRecommendations();
+    return () => {
+      cancelled = true;
+    };
+  }, [recommendationRequest]);
+
+  const currentPayload = mlRecPayload?.request === recommendationRequest ? mlRecPayload.data : null;
+  const hasApiRecommendations = Array.isArray(currentPayload?.recommendations) &&
+    currentPayload.recommendations.length === recommendationRequest.items.length;
+  const recommendations = useMemo(() => (
+    hasApiRecommendations
+      ? currentPayload.recommendations
+      : buildPreviewMarginRecommendations(recommendationRequest.items)
+  ), [currentPayload, hasApiRecommendations, recommendationRequest.items]);
+  const usesRandomForest = recommendations.length > 0 &&
+    recommendations.every((rec) => rec.source === 'random_forest');
+  let recommendationSource = 'Belum ada rekomendasi';
+  if (usesRandomForest) {
+    recommendationSource = formatRfModelVersion(currentPayload?.modelVersion);
+  } else if (recommendations.length > 0) {
+    recommendationSource = hasApiRecommendations ? 'Fallback layanan' : 'Estimasi lokal';
+  }
+
+  const aiSummary = useMemo(() => {
+    const items = receiptItems || [];
+    if (items.length === 0 || recommendations.length === 0) {
+      return { avgConfidence: null, appliedCount: 0 };
+    }
+    const confList = recommendations
+      .filter((r) => r.source === 'random_forest')
+      .map((r) => r.confidence)
+      .filter((c) => c !== null && c !== undefined && !Number.isNaN(Number(c)));
+    const avgConfidence =
+      confList.length > 0
+        ? Math.round(confList.reduce((sum, c) => sum + Number(c), 0) / confList.length)
+        : null;
+    const appliedCount = items.filter(
+      (it, idx) => Math.round(Number(it.markupPercent ?? -1)) === recommendations[idx]?.recommendedMargin
+    ).length;
+    return { avgConfidence, appliedCount };
+  }, [receiptItems, recommendations]);
 
   const [showInfoModal, setShowInfoModal] = useState(false);
   const [isSavingInfo, setIsSavingInfo] = useState(false);
@@ -116,6 +219,7 @@ export default function ScanNota() {
   const [isSavingDraft, setIsSavingDraft] = useState(false);
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [stockConfirmation, setStockConfirmation] = useState(null);
   const [isDeletingReceipt, setIsDeletingReceipt] = useState(false);
 
   const showToast = useCallback((type, message, extra = {}) => {
@@ -194,11 +298,6 @@ export default function ScanNota() {
       const parsed = ocrRes.parsedData;
       const detectedItems = parsed?.items || [];
 
-      // Nota tetap masuk ke Verifikasi meski parser gagal baca sebagian/semua item — user bisa tambah/koreksi manual.
-      if (detectedItems.length === 0) {
-        console.warn('[ScanNota] 0 item terbaca dari OCR. rawText:', ocrRes.rawText);
-      }
-
       // Auto-save draft begitu OCR selesai (status:'Draft'), supaya nota tidak hilang kalau user menutup browser.
       setProcessingMessage('Menyimpan draft nota...');
       const newReceipt = await createReceipt({
@@ -224,7 +323,7 @@ export default function ScanNota() {
         showToast('success', `Draft tersimpan, ${detectedItems.length} item berhasil terbaca. Periksa & centang tiap item sebelum finalisasi.`);
       }
     } catch (err) {
-      console.error('[ScanNota] Gagal upload/OCR:', err);
+      console.error('[ScanNota] Gagal mengunggah atau membaca nota.');
       setToast(buildUploadErrorToast({ err, isPdf }));
       setViewMode('upload');
     } finally {
@@ -296,7 +395,7 @@ export default function ScanNota() {
         showToast('success', `Halaman tambahan tersimpan, ${detectedItems.length} item baru berhasil ditambahkan.`);
       }
     } catch (err) {
-      console.error('[ScanNota] Gagal upload/OCR halaman tambahan:', err);
+      console.error('[ScanNota] Gagal mengunggah atau membaca halaman tambahan.');
       setToast(buildUploadErrorToast({ err, isPdf }));
     } finally {
       setIsProcessing(false);
@@ -344,7 +443,16 @@ export default function ScanNota() {
   const handleEditItem = (item, index) => setEditingItem({ item, index });
   const handleAddItem = () => setEditingItem({ item: null, index: null });
 
-  const handleSaveItem = async (itemIndex, itemData) => {
+  const handleStockActionError = (error, retryWithoutStock, fallbackMessage) => {
+    const response = error.response;
+    if (response?.data?.code === 'STOCK_ADJUSTMENT_REQUIRED') {
+      setStockConfirmation({ message: response.data.message, retryWithoutStock });
+    } else {
+      showToast('error', response?.status === 400 ? response.data?.message || fallbackMessage : fallbackMessage);
+    }
+  };
+
+  const handleSaveItem = async (itemIndex, itemData, skipStockAdjustment = false) => {
     setIsSavingItem(true);
     try {
       if (itemIndex === null || itemIndex === undefined) {
@@ -357,35 +465,35 @@ export default function ScanNota() {
         }));
         showToast('success', 'Item berhasil ditambahkan.');
       } else {
-        const result = await updateReceiptItem(receipt.id, itemIndex, itemData);
+        const result = await updateReceiptItem(receipt.id, itemIndex, itemData, { skipStockAdjustment });
         setReceipt((prev) => ({
           ...prev,
           totalBelanja: result.totals.totalBelanja,
           totalPotensiLaba: result.totals.totalPotensiLaba,
           items: prev.items.map((it, idx) => (idx === itemIndex ? result.item : it)),
         }));
-        showToast('success', 'Item berhasil diperbarui.');
+        showToast('success', result.stockAdjustmentSkipped ? 'Item diperbarui tanpa perubahan stok.' : 'Item berhasil diperbarui.');
       }
       setEditingItem(null);
-    } catch {
-      showToast('error', 'Gagal menyimpan item. Silakan coba lagi.');
+    } catch (error) {
+      handleStockActionError(error, () => handleSaveItem(itemIndex, itemData, true), 'Gagal menyimpan item. Silakan coba lagi.');
     } finally {
       setIsSavingItem(false);
     }
   };
 
-  const handleDeleteItem = async (itemIndex) => {
+  const handleDeleteItem = async (itemIndex, skipStockAdjustment = false) => {
     try {
-      const result = await deleteReceiptItem(receipt.id, itemIndex);
+      const result = await deleteReceiptItem(receipt.id, itemIndex, { skipStockAdjustment });
       setReceipt((prev) => ({
         ...prev,
         totalBelanja: result.totals.totalBelanja,
         totalPotensiLaba: result.totals.totalPotensiLaba,
         items: result.items,
       }));
-      showToast('success', 'Item berhasil dihapus.');
-    } catch {
-      showToast('error', 'Gagal menghapus item. Silakan coba lagi.');
+      showToast('success', result.stockAdjustmentSkipped ? 'Item dihapus tanpa perubahan stok.' : 'Item berhasil dihapus.');
+    } catch (error) {
+      handleStockActionError(error, () => handleDeleteItem(itemIndex, true), 'Gagal menghapus item. Silakan coba lagi.');
     }
   };
 
@@ -411,6 +519,94 @@ export default function ScanNota() {
       showToast('error', 'Gagal memperbarui margin seluruh produk. Silakan coba lagi.');
     } finally {
       setIsSavingGlobalMargin(false);
+    }
+  };
+
+  const handleApplyRecommendation = async (itemIndex) => {
+    const recommendation = recommendations[itemIndex];
+    if (!receipt?.id || !recommendation) return;
+    const { recommendedMargin, source } = recommendation;
+    setApplyingRecIndex(itemIndex);
+    try {
+      const result = await updateItemMargin(receipt.id, itemIndex, recommendedMargin, {
+        marginRekomendasi: recommendedMargin,
+        sumberMargin: source === 'random_forest' ? 'rekomendasi_ai' : 'rekomendasi_fallback',
+      });
+      setReceipt((prev) => ({
+        ...prev,
+        totalBelanja: result.totals.totalBelanja,
+        totalPotensiLaba: result.totals.totalPotensiLaba,
+        items: prev.items.map((it, idx) => (idx === itemIndex ? result.item : it)),
+      }));
+      showToast('success', `Rekomendasi margin ${recommendedMargin}% diterapkan.`);
+    } catch {
+      showToast('error', 'Gagal menerapkan rekomendasi margin. Silakan coba lagi.');
+    } finally {
+      setApplyingRecIndex(null);
+    }
+  };
+
+  const handleApplyAllRecommendations = async () => {
+    if (!receipt?.id || !receipt?.items?.length) return;
+    setIsApplyingAllRecs(true);
+    try {
+      let latestItems = [...receipt.items];
+      let latestTotals = {
+        totalBelanja: receipt.totalBelanja,
+        totalPotensiLaba: receipt.totalPotensiLaba,
+      };
+      let updatedCount = 0;
+
+      for (let idx = 0; idx < latestItems.length; idx += 1) {
+        const recommendation = recommendations[idx];
+        const recMargin = recommendation?.recommendedMargin;
+        if (
+          recMargin !== undefined &&
+          Math.round(Number(latestItems[idx].markupPercent ?? -1)) !== recMargin
+        ) {
+          const result = await updateItemMargin(receipt.id, idx, recMargin, {
+            marginRekomendasi: recMargin,
+            sumberMargin: recommendation.source === 'random_forest' ? 'rekomendasi_ai' : 'rekomendasi_fallback',
+          });
+          latestItems[idx] = result.item;
+          latestTotals = result.totals;
+          updatedCount += 1;
+        }
+      }
+
+      if (updatedCount > 0) {
+        setReceipt((prev) => ({
+          ...prev,
+          totalBelanja: latestTotals.totalBelanja,
+          totalPotensiLaba: latestTotals.totalPotensiLaba,
+          items: latestItems,
+        }));
+        showToast('success', `${updatedCount} rekomendasi margin berhasil diterapkan.`);
+      }
+    } catch {
+      showToast('error', 'Gagal menerapkan semua rekomendasi margin.');
+    } finally {
+      setIsApplyingAllRecs(false);
+    }
+  };
+
+  const handleRetrainMarginModel = async () => {
+    setIsRetrainingMargin(true);
+    try {
+      const result = await retrainMarginModel();
+      setRetrainVersionBump((prev) => prev + 1);
+      showToast(
+        'success',
+        `Model Random Forest diperbarui ke ${result.modelVersion} (${result.trainedItems} item tervalidasi).`
+      );
+    } catch (err) {
+      showToast(
+        'error',
+        err.response?.data?.message || 'Gagal memperbarui model Random Forest. Pastikan layanan ML aktif.',
+        { persistent: true }
+      );
+    } finally {
+      setIsRetrainingMargin(false);
     }
   };
 
@@ -445,14 +641,14 @@ export default function ScanNota() {
   };
 
   // Hapus SELURUH dokumen nota (beda dari handleDeleteItem yang cuma hapus satu baris).
-  const handleConfirmDeleteReceipt = async () => {
+  const handleConfirmDeleteReceipt = async (skipStockAdjustment = false) => {
     setIsDeletingReceipt(true);
     try {
-      await deleteReceipt(receipt.id);
-      showToast('success', 'Nota berhasil dihapus.');
+      const result = await deleteReceipt(receipt.id, { skipStockAdjustment });
+      showToast('success', result.stockAdjustmentSkipped ? 'Nota dihapus tanpa perubahan stok.' : 'Nota berhasil dihapus.');
       navigate('/audit-history');
-    } catch {
-      showToast('error', 'Gagal menghapus nota. Silakan coba lagi.');
+    } catch (error) {
+      handleStockActionError(error, () => handleConfirmDeleteReceipt(true), 'Gagal menghapus nota. Silakan coba lagi.');
       setIsDeletingReceipt(false);
       setShowDeleteConfirm(false);
     }
@@ -523,18 +719,55 @@ export default function ScanNota() {
       {viewMode === 'verify' && receipt && (
         <div className="verif-layout">
           <Card className="verif-card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
-              <h2 style={{ fontSize: '18px', fontWeight: 700, margin: 0 }}>
-                Verifikasi Item dan Penetapan Margin
-              </h2>
-              <span
-                className={`verif-status-badge ${receipt.status === 'Terverifikasi' ? 'verif-status-badge--verified' : 'verif-status-badge--draft'}`}
-              >
-                {receipt.status === 'Terverifikasi' ? 'Terverifikasi' : 'Belum Diverifikasi'}
-              </span>
+            <div className="verif-card-header-row">
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <h2 style={{ fontSize: '20px', fontWeight: 700, margin: 0 }}>
+                    Verifikasi Item dan Penetapan Margin
+                  </h2>
+                  <span
+                    className={`verif-status-badge ${receipt.status === 'Terverifikasi' ? 'verif-status-badge--verified' : 'verif-status-badge--draft'}`}
+                  >
+                    {receipt.status === 'Terverifikasi' ? 'Terverifikasi' : 'Belum Diverifikasi'}
+                  </span>
+                </div>
+                <p className="verif-card-subtitle">
+                  Tinjau hasil OCR dan rekomendasi margin sebelum disimpan.
+                </p>
+              </div>
+
+              <div className="verif-model-controls">
+                <div className="verif-model-badge">
+                  <span className="verif-model-badge-icon" aria-hidden="true">&#9881;</span>
+                  <div>
+                    <div className="verif-model-badge-label">SUMBER REKOMENDASI</div>
+                    <div className="verif-model-badge-name">{recommendationSource}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn-animated verif-retrain-btn"
+                  onClick={handleRetrainMarginModel}
+                  disabled={isRetrainingMargin}
+                  title="Latih ulang model Random Forest memakai nota terverifikasi terbaru"
+                >
+                  {isRetrainingMargin ? 'Memperbarui...' : 'Perbarui Model'}
+                </button>
+              </div>
             </div>
 
             <OcrQualityBanner receipt={receipt} />
+
+            {receipt.items && receipt.items.length > 0 && (
+              <MarginRecommendationBanner
+                totalItems={receipt.items.length}
+                avgConfidence={aiSummary.avgConfidence}
+                usesRandomForest={usesRandomForest}
+                appliedCount={aiSummary.appliedCount}
+                onApplyAll={handleApplyAllRecommendations}
+                isApplyingAll={isApplyingAllRecs}
+              />
+            )}
 
             <ReceiptInfoPanel
               supplierName={receipt.supplierName}
@@ -545,16 +778,19 @@ export default function ScanNota() {
 
             <VerificationTable
               items={receipt.items}
+              recommendations={recommendations}
               onEditItem={handleEditItem}
               onDeleteItem={handleDeleteItem}
               onAddItem={handleAddItem}
+              onApplyRecommendation={handleApplyRecommendation}
+              applyingIndex={applyingRecIndex}
             />
 
             <div className="verif-total-banner">
-              <span style={{ fontSize: '14px', fontWeight: 600, color: '#4D4D4D' }}>
-                Total Potensi Laba dari Nota
+              <span className="verif-total-label">
+                Total Potensi Laba dari Nota Ini
               </span>
-              <span style={{ fontSize: '18px', fontWeight: 700 }}>
+              <span className="verif-total-amount">
                 {formatRupiah(receipt.totalPotensiLaba)}
               </span>
             </div>
@@ -681,13 +917,26 @@ export default function ScanNota() {
         title="Hapus Nota Ini?"
         message={
           receipt?.status === 'Terverifikasi'
-            ? 'Nota akan dihapus PERMANEN dari database dan tidak bisa dikembalikan. Catatan: stok produk yang sudah ditambahkan dari nota ini TIDAK otomatis dikurangi — cek ulang Daftar Produk kalau perlu.'
+            ? 'Nota akan dihapus permanen. Stok dari nota ini akan dikurangi jika riwayat stok bisa diverifikasi.'
             : 'Nota akan dihapus PERMANEN dari database dan tidak bisa dikembalikan.'
         }
         onCancel={() => setShowDeleteConfirm(false)}
-        onConfirm={handleConfirmDeleteReceipt}
+        onConfirm={() => handleConfirmDeleteReceipt()}
         confirmLabel="Ya, Hapus"
         isLoading={isDeletingReceipt}
+      />
+
+      <ConfirmModal
+        isOpen={!!stockConfirmation}
+        title="Stok perlu disesuaikan manual"
+        message={stockConfirmation ? `${stockConfirmation.message} Jika dilanjutkan, perubahan nota akan disimpan tanpa mengubah stok. Periksa stok di Daftar Produk.` : ''}
+        onCancel={() => setStockConfirmation(null)}
+        onConfirm={() => {
+          const retry = stockConfirmation.retryWithoutStock;
+          setStockConfirmation(null);
+          retry();
+        }}
+        confirmLabel="Lanjut tanpa ubah stok"
       />
 
       <Toast toast={toast} onClose={() => setToast(null)} />

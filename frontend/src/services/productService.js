@@ -1,8 +1,19 @@
 // Panggilan API halaman Daftar Produk. Terhubung ke: services/api.js, backend controllers/productController.js
 import api from './api';
 
-export async function getAllProducts() {
-  const res = await api.get('/products');
+export async function getAllProducts({ includeInvoicePrice = false } = {}) {
+  const res = await api.get('/products', { params: { includeInvoicePrice: includeInvoicePrice || undefined } });
+  return res.data.data;
+}
+
+export async function getMarketplacePrices(productId) {
+  const res = await api.get(`/products/${encodeURIComponent(productId)}/marketplace-prices`);
+  return res.data.data;
+}
+
+export async function getMarketplaceJobs(productId, enqueue = false, force = false) {
+  const path = `/products/${encodeURIComponent(productId)}/marketplace-jobs`;
+  const res = enqueue ? await api.post(path, force ? { force: true } : undefined) : await api.get(path);
   return res.data.data;
 }
 

@@ -1,6 +1,6 @@
 // Kartu "Riwayat Nota Transaksi" (5 nota terbaru pada bulan/periode terpilih) di Dashboard. Ikut MonthPicker
 // di header halaman (Dashboard.jsx), sama seperti SummaryCards & ProfitChart. Terhubung ke:
-// components/ReceiptHistoryTable, services/auditService.js, context/MonthContext.jsx
+// components/ReceiptHistoryTable, services/auditService.js, context/MonthContext.js
 import { useEffect, useState } from 'react';
 import ReceiptHistoryTable from '../../components/ReceiptHistoryTable/ReceiptHistoryTable';
 import AuditPanelModal from '../../components/Modal/AuditPanelModal';
@@ -29,7 +29,7 @@ function TransactionTable() {
         setReceipts(latest5);
         setError(null);
       } catch (err) {
-        console.error('Gagal mengambil riwayat nota transaksi:', err);
+        console.error('Gagal mengambil riwayat nota transaksi:', err.response?.status || err.code);
         setError('Gagal memuat riwayat nota transaksi.');
       } finally {
         setIsLoading(false);
